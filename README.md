@@ -10,16 +10,6 @@ A responsive full-stack B2B agricultural marketplace built specifically for mobi
 - **Backend:** Node.js, Express.js, TypeScript, bcrypt password hashing (`bcryptjs`), Socket.IO
 - **Database:** MySQL 8.0 (`mysql2` + relational SQL schema in `backend/database/schema.sql`)
 
-## Quick Start (Docker)
-
-```bash
-docker compose up --build
-```
-
-- **Website (Frontend):** http://localhost:5173
-- **API (Backend):** http://localhost:5000/api
-- **Database (MySQL):** localhost:3306 (`kisankart`)
-
 ## Local Development Setup
 
 ### 1. Backend
@@ -38,6 +28,9 @@ cp .env.example .env
 npm install
 npm run dev
 ```
+
+- **Website (Frontend):** http://localhost:5173
+- **API (Backend):** http://localhost:5000/api
 
 ## Demo Accounts (Seeded)
 
