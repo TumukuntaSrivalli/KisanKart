@@ -48,7 +48,9 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
             <span className="inline-flex items-center gap-1 font-medium">
               {product.farmer.farmName}
               {product.farmer.verificationStatus === 'VERIFIED' && (
-                <ShieldCheck className="h-3.5 w-3.5 text-forest-600" title="Verified Farmer" />
+                <span title="Verified Farmer">
+                  <ShieldCheck className="h-3.5 w-3.5 text-forest-600" />
+                </span>
               )}
             </span>
             <span className="inline-flex items-center gap-0.5 font-semibold text-harvest-600">

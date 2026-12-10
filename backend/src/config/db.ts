@@ -14,12 +14,12 @@ export const pool: Pool = mysql.createPool({
 });
 
 export async function query<T = RowDataPacket[]>(sql: string, params: unknown[] = []): Promise<T> {
-  const [rows] = await pool.query(sql, params);
+  const [rows] = await pool.query(sql, params as any[]);
   return rows as T;
 }
 
 export async function execute(sql: string, params: unknown[] = []): Promise<ResultSetHeader> {
-  const [result] = await pool.execute<ResultSetHeader>(sql, params);
+  const [result] = await pool.execute<ResultSetHeader>(sql, params as any[]);
   return result;
 }
 
