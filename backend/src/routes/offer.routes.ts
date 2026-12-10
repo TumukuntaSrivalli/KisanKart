@@ -1,329 +1,268 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { OfferStatus, OrderStatus, PaymentMethod, PaymentStatus, PriceUnit, UserRole } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import crypto from 'crypto';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute, withTransaction } from '../config/db';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
 
 const router = Router();
 
-// List offers for current buyer or farmer
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const where =
-      req.user!.role === UserRole.FARMER
-        ? { farmerId: req.user!.farmerProfileId }
-        : req.user!.role === UserRole.BUYER
-          ? { buyerId: req.user!.buyerProfileId }
-          : {};
+    let sql = `
+      SELECT o.*, p.name AS productName, r.title AS requirementTitle,
+             bp.businessName, fp.farmName
+      FROM Offers o
+      LEFT JOIN Products p ON p.id = o.productId
+      LEFT JOIN BuyerRequirements r ON r.id = o.requirementId
+      JOIN BuyerProfiles bp ON bp.id = o.buyerId
+      JOIN FarmerProfiles fp ON fp.id = o.farmerId
+      WHERE 1=1`;
+    const params: unknown[] = [];
 
-    const offers = await prisma.offer.findMany({
-      where,
-      include: {
-        product: { include: { images: { take: 1 } } },
-        requirement: true,
-        buyer: { include: { user: { select: { id: true, fullName: true } } } },
-        farmer: { include: { user: { select: { id: true, fullName: true } } } },
-        history: { orderBy: { createdAt: 'asc' }, include: { actor: { select: { fullName: true, role: true } } } },
-      },
-      orderBy: { updatedAt: 'desc' },
+    if (req.user!.role === 'FARMER') {
+      sql += ` AND o.farmerId = ?`;
+      params.push(req.user!.farmerProfileId!);
+    } else if (req.user!.role === 'BUYER') {
+      sql += ` AND o.buyerId = ?`;
+      params.push(req.user!.buyerProfileId!);
+    }
+    sql += ` ORDER BY o.updatedAt DESC`;
+
+    const offers = await query<RowDataPacket[]>(sql, params);
+    const offerIds = offers.map((o) => o.id);
+    let historyRows: RowDataPacket[] = [];
+    if (offerIds.length > 0) {
+      const placeholders = offerIds.map(() => '?').join(',');
+      historyRows = await query<RowDataPacket[]>(
+        `SELECT nh.*, u.fullName FROM NegotiationHistory nh JOIN Users u ON u.id = nh.actorUserId WHERE nh.offerId IN (${placeholders}) ORDER BY nh.createdAt ASC`,
+        offerIds
+      );
+    }
+
+    const histMap = new Map<string, RowDataPacket[]>();
+    for (const h of historyRows) {
+      const list = histMap.get(h.offerId) || [];
+      list.push({ ...h, actor: { fullName: h.fullName, role: h.actorRole } });
+      histMap.set(h.offerId, list);
+    }
+
+    res.json({
+      offers: offers.map((o) => ({
+        ...o,
+        product: o.productId ? { id: o.productId, name: o.productName } : undefined,
+        requirement: o.requirementId ? { id: o.requirementId, title: o.requirementTitle } : undefined,
+        buyer: { id: o.buyerId, businessName: o.businessName },
+        farmer: { id: o.farmerId, farmName: o.farmName },
+        history: histMap.get(o.id) || [],
+      })),
     });
-
-    res.json({ offers });
   } catch (err) {
     next(err);
   }
 });
 
-const createOfferSchema = z.object({
-  productId: z.string().optional(),
-  requirementId: z.string().optional(),
-  farmerId: z.string().optional(),
-  buyerId: z.string().optional(),
-  proposedPrice: z.number().positive(),
-  quantity: z.number().positive(),
-  unit: z.nativeEnum(PriceUnit).default(PriceUnit.KG),
-  message: z.string().optional(),
-});
-
-// Buyer makes offer on product OR Farmer makes offer on BuyerRequirement
-router.post('/', authenticate, authorize(UserRole.BUYER, UserRole.FARMER), async (req: AuthRequest, res, next) => {
+router.post('/', authenticate, authorize('BUYER', 'FARMER'), async (req: AuthRequest, res, next) => {
   try {
-    const data = createOfferSchema.parse({
-      ...req.body,
-      proposedPrice: Number(req.body.proposedPrice),
-      quantity: Number(req.body.quantity),
-    });
+    const { productId, requirementId, proposedPrice, quantity, unit = 'KG', message = '' } = req.body;
+    const price = Number(proposedPrice);
+    const qty = Number(quantity);
+    if (!price || price <= 0 || !qty || qty <= 0) throw new AppError('Valid proposedPrice and quantity are required', 400);
 
     let buyerId = req.user!.buyerProfileId;
     let farmerId = req.user!.farmerProfileId;
     let notifyUserId: string | undefined;
 
-    if (req.user!.role === UserRole.BUYER) {
-      if (!data.productId) throw new AppError('productId is required', 400);
-      const product = await prisma.product.findUnique({
-        where: { id: data.productId },
-        include: { farmer: true },
-      });
-      if (!product) throw new AppError('Product not found', 404);
-      farmerId = product.farmerId;
-      notifyUserId = product.farmer.userId;
+    if (req.user!.role === 'BUYER') {
+      if (!productId) throw new AppError('productId is required', 400);
+      const rows = await query<RowDataPacket[]>(
+        `SELECT p.farmerId, fp.userId FROM Products p JOIN FarmerProfiles fp ON fp.id = p.farmerId WHERE p.id = ? LIMIT 1`,
+        [productId]
+      );
+      if (!rows[0]) throw new AppError('Product not found', 404);
+      farmerId = rows[0].farmerId;
+      notifyUserId = rows[0].userId;
     } else {
-      if (!data.requirementId) throw new AppError('requirementId is required', 400);
-      const requirement = await prisma.buyerRequirement.findUnique({
-        where: { id: data.requirementId },
-        include: { buyer: true },
-      });
-      if (!requirement) throw new AppError('Requirement not found', 404);
-      buyerId = requirement.buyerId;
-      notifyUserId = requirement.buyer.userId;
+      if (!requirementId) throw new AppError('requirementId is required', 400);
+      const rows = await query<RowDataPacket[]>(
+        `SELECT r.buyerId, bp.userId FROM BuyerRequirements r JOIN BuyerProfiles bp ON bp.id = r.buyerId WHERE r.id = ? LIMIT 1`,
+        [requirementId]
+      );
+      if (!rows[0]) throw new AppError('Requirement not found', 404);
+      buyerId = rows[0].buyerId;
+      notifyUserId = rows[0].userId;
     }
 
-    if (!buyerId || !farmerId) throw new AppError('Invalid buyer or farmer profile', 400);
-
-    const offer = await prisma.offer.create({
-      data: {
-        productId: data.productId,
-        requirementId: data.requirementId,
-        buyerId,
-        farmerId,
-        initiatedBy: req.user!.role,
-        proposedPrice: data.proposedPrice,
-        currentPrice: data.proposedPrice,
-        quantity: data.quantity,
-        unit: data.unit,
-        message: data.message,
-        status: OfferStatus.PENDING,
-        history: {
-          create: {
-            actorUserId: req.user!.userId,
-            actorRole: req.user!.role,
-            action: 'INITIAL_OFFER',
-            price: data.proposedPrice,
-            quantity: data.quantity,
-            note: data.message,
-          },
-        },
-      },
-      include: {
-        product: true,
-        history: true,
-      },
+    const offerId = crypto.randomUUID();
+    await withTransaction(async (conn) => {
+      await conn.execute(
+        `INSERT INTO Offers (id, productId, requirementId, buyerId, farmerId, initiatedBy, proposedPrice, currentPrice, quantity, unit, status, message)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)`,
+        [offerId, productId || null, requirementId || null, buyerId, farmerId, req.user!.role, price, price, qty, unit, message]
+      );
+      await conn.execute(
+        `INSERT INTO NegotiationHistory (id, offerId, actorUserId, actorRole, action, price, quantity, note)
+         VALUES (?, ?, ?, ?, 'INITIAL_OFFER', ?, ?, ?)`,
+        [crypto.randomUUID(), offerId, req.user!.userId, req.user!.role, price, qty, message]
+      );
     });
 
     if (notifyUserId) {
       await createNotification({
         userId: notifyUserId,
         title: 'New Price Offer Received',
-        message: `New offer of ₹${data.proposedPrice}/${data.unit} for ${data.quantity} ${data.unit}.`,
+        message: `New offer of ₹${price}/${unit} for ${qty} ${unit}.`,
         type: 'OFFER',
-        link: req.user!.role === UserRole.BUYER ? '/farmer/negotiations' : '/buyer/offers',
+        link: req.user!.role === 'BUYER' ? '/farmer/negotiations' : '/buyer/offers',
       });
     }
 
-    res.status(201).json({ offer });
+    res.status(201).json({ offer: { id: offerId, status: 'PENDING', currentPrice: price } });
   } catch (err) {
     next(err);
   }
 });
 
-// Counter-offer, Accept, or Reject
-router.post('/:id/respond', authenticate, authorize(UserRole.BUYER, UserRole.FARMER), async (req: AuthRequest, res, next) => {
+router.post('/:id/respond', authenticate, authorize('BUYER', 'FARMER'), async (req: AuthRequest, res, next) => {
   try {
-    const { action, price, quantity, note } = req.body as {
-      action: 'COUNTER' | 'ACCEPT' | 'REJECT';
-      price?: number;
-      quantity?: number;
-      note?: string;
-    };
-
-    const offer = await prisma.offer.findUnique({
-      where: { id: req.params.id },
-      include: {
-        buyer: true,
-        farmer: true,
-        product: true,
-      },
-    });
+    const { action, price, quantity, note = '' } = req.body;
+    const rows = await query<RowDataPacket[]>(
+      `SELECT o.*, bp.userId AS buyerUserId, fp.userId AS farmerUserId
+       FROM Offers o
+       JOIN BuyerProfiles bp ON bp.id = o.buyerId
+       JOIN FarmerProfiles fp ON fp.id = o.farmerId
+       WHERE o.id = ? LIMIT 1`,
+      [req.params.id]
+    );
+    const offer = rows[0];
     if (!offer) throw new AppError('Offer not found', 404);
 
     if (
-      (req.user!.role === UserRole.FARMER && offer.farmerId !== req.user!.farmerProfileId) ||
-      (req.user!.role === UserRole.BUYER && offer.buyerId !== req.user!.buyerProfileId)
+      (req.user!.role === 'FARMER' && offer.farmerId !== req.user!.farmerProfileId) ||
+      (req.user!.role === 'BUYER' && offer.buyerId !== req.user!.buyerProfileId)
     ) {
       throw new AppError('Not authorized for this negotiation', 403);
     }
 
     if (['ACCEPTED', 'REJECTED', 'CONVERTED_TO_ORDER'].includes(offer.status)) {
-      throw new AppError(`Offer is already ${offer.status.toLowerCase()}`, 400);
+      throw new AppError(`Offer is already ${String(offer.status).toLowerCase()}`, 400);
     }
 
-    let nextStatus: OfferStatus = offer.status;
-    let nextPrice = offer.currentPrice;
-    let nextQty = offer.quantity;
+    let nextStatus = offer.status;
+    let nextPrice = Number(offer.currentPrice);
+    let nextQty = Number(offer.quantity);
     let historyAction = 'COUNTER_OFFER';
 
     if (action === 'COUNTER') {
       if (!price || Number(price) <= 0) throw new AppError('Valid counter price is required', 400);
-      nextStatus = OfferStatus.COUNTERED;
+      nextStatus = 'COUNTERED';
       nextPrice = Number(price);
-      nextQty = quantity ? Number(quantity) : offer.quantity;
-      historyAction = 'COUNTER_OFFER';
+      nextQty = quantity ? Number(quantity) : nextQty;
     } else if (action === 'ACCEPT') {
-      nextStatus = OfferStatus.ACCEPTED;
+      nextStatus = 'ACCEPTED';
       historyAction = 'ACCEPTED';
     } else if (action === 'REJECT') {
-      nextStatus = OfferStatus.REJECTED;
+      nextStatus = 'REJECTED';
       historyAction = 'REJECTED';
     } else {
-      throw new AppError('Invalid action. Must be COUNTER, ACCEPT, or REJECT', 400);
+      throw new AppError('Invalid action', 400);
     }
 
-    const updated = await prisma.offer.update({
-      where: { id: offer.id },
-      data: {
-        status: nextStatus,
-        currentPrice: nextPrice,
-        quantity: nextQty,
-        history: {
-          create: {
-            actorUserId: req.user!.userId,
-            actorRole: req.user!.role,
-            action: historyAction,
-            price: nextPrice,
-            quantity: nextQty,
-            note,
-          },
-        },
-      },
-      include: {
-        history: { orderBy: { createdAt: 'asc' }, include: { actor: { select: { fullName: true, role: true } } } },
-        product: true,
-      },
+    await withTransaction(async (conn) => {
+      await conn.execute(
+        `UPDATE Offers SET status = ?, currentPrice = ?, quantity = ? WHERE id = ?`,
+        [nextStatus, nextPrice, nextQty, offer.id]
+      );
+      await conn.execute(
+        `INSERT INTO NegotiationHistory (id, offerId, actorUserId, actorRole, action, price, quantity, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), offer.id, req.user!.userId, req.user!.role, historyAction, nextPrice, nextQty, note]
+      );
     });
 
-    const recipientUserId = req.user!.role === UserRole.FARMER ? offer.buyer.userId : offer.farmer.userId;
+    const recipientUserId = req.user!.role === 'FARMER' ? offer.buyerUserId : offer.farmerUserId;
     await createNotification({
       userId: recipientUserId,
       title: `Offer ${historyAction.replace('_', ' ')}`,
       message: `Price updated to ₹${nextPrice}/${offer.unit} for ${nextQty} ${offer.unit}.`,
       type: 'OFFER',
-      link: req.user!.role === UserRole.FARMER ? '/buyer/offers' : '/farmer/negotiations',
+      link: req.user!.role === 'FARMER' ? '/buyer/offers' : '/farmer/negotiations',
     });
 
-    res.json({ offer: updated });
+    res.json({ offer: { id: offer.id, status: nextStatus, currentPrice: nextPrice } });
   } catch (err) {
     next(err);
   }
 });
 
-// Convert Accepted Offer directly into an Order
-router.post('/:id/convert-to-order', authenticate, authorize(UserRole.BUYER), async (req: AuthRequest, res, next) => {
+router.post('/:id/convert-to-order', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
-    const offer = await prisma.offer.findUnique({
-      where: { id: req.params.id },
-      include: { product: true, buyer: true, farmer: true },
-    });
+    const rows = await query<RowDataPacket[]>(
+      `SELECT o.*, p.name AS productName, p.availableQty,
+              bp.businessName, bp.address AS buyerAddress, bp.district AS buyerDistrict,
+              fp.farmName, fp.address AS farmerAddress, fp.userId AS farmerUserId
+       FROM Offers o
+       LEFT JOIN Products p ON p.id = o.productId
+       JOIN BuyerProfiles bp ON bp.id = o.buyerId
+       JOIN FarmerProfiles fp ON fp.id = o.farmerId
+       WHERE o.id = ? LIMIT 1`,
+      [req.params.id]
+    );
+    const offer = rows[0];
     if (!offer) throw new AppError('Offer not found', 404);
     if (offer.buyerId !== req.user!.buyerProfileId) throw new AppError('Not authorized', 403);
-    if (offer.status !== OfferStatus.ACCEPTED) {
-      throw new AppError('Only accepted offers can be converted into an order', 400);
-    }
-    if (!offer.productId || !offer.product) {
-      throw new AppError('Offer must be linked to a product to create an order', 400);
-    }
+    if (offer.status !== 'ACCEPTED') throw new AppError('Only accepted offers can be converted to orders', 400);
+    if (!offer.productId) throw new AppError('Offer must be linked to a product', 400);
 
-    const subtotal = offer.currentPrice * offer.quantity;
+    const subtotal = Number(offer.currentPrice) * Number(offer.quantity);
     const deliveryFee = 350;
     const platformFee = Math.round(subtotal * 0.02);
     const totalAmount = subtotal + deliveryFee + platformFee;
+    const orderId = crypto.randomUUID();
     const orderNumber = `KK-ORD-${Date.now().toString().slice(-6)}`;
-    const nowIso = new Date().toISOString();
+    const timeline = [{ status: 'ORDER_PLACED', timestamp: new Date().toISOString(), note: 'Order created from accepted negotiation' }];
+    const lineItems = [{ name: offer.productName, quantity: Number(offer.quantity), unit: offer.unit, unitPrice: Number(offer.currentPrice), totalPrice: subtotal }];
 
-    const order = await prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          orderNumber,
-          buyerId: offer.buyerId,
-          farmerId: offer.farmerId,
-          status: OrderStatus.ORDER_PLACED,
-          subtotal,
-          deliveryFee,
-          platformFee,
-          totalAmount,
-          deliveryAddress: req.body.deliveryAddress || offer.buyer.address,
-          deliveryDistrict: req.body.deliveryDistrict || offer.buyer.district,
-          notes: `Created from negotiated offer #${offer.id.slice(0, 8)}`,
-          statusTimeline: [{ status: 'ORDER_PLACED', timestamp: nowIso, note: 'Order created from accepted negotiation' }],
-          items: {
-            create: [
-              {
-                productId: offer.product!.id,
-                productName: offer.product!.name,
-                quantity: offer.quantity,
-                unit: offer.unit,
-                unitPrice: offer.currentPrice,
-                totalPrice: subtotal,
-              },
-            ],
-          },
-          payment: {
-            create: {
-              amount: totalAmount,
-              method: (req.body.paymentMethod as PaymentMethod) || PaymentMethod.UPI,
-              status: PaymentStatus.PENDING,
-              transactionId: `TXN-KK-${Date.now()}`,
-            },
-          },
-          invoice: {
-            create: {
-              invoiceNumber: `INV-KK-${Date.now().toString().slice(-6)}`,
-              subtotal,
-              deliveryFee,
-              taxAmount: 0,
-              totalAmount,
-              buyerName: offer.buyer.businessName,
-              buyerAddress: offer.buyer.address,
-              farmerName: offer.farmer.farmName,
-              farmerAddress: offer.farmer.address,
-              lineItems: [
-                {
-                  name: offer.product!.name,
-                  quantity: offer.quantity,
-                  unit: offer.unit,
-                  unitPrice: offer.currentPrice,
-                  totalPrice: subtotal,
-                },
-              ],
-            },
-          },
-        },
-        include: { items: true, payment: true, invoice: true },
-      });
-
-      await tx.offer.update({
-        where: { id: offer.id },
-        data: { status: OfferStatus.CONVERTED_TO_ORDER },
-      });
-
-      await tx.product.update({
-        where: { id: offer.product!.id },
-        data: { availableQty: { decrement: Math.min(offer.quantity, offer.product!.availableQty) } },
-      });
-
-      return created;
+    await withTransaction(async (conn) => {
+      await conn.execute(
+        `INSERT INTO Orders (id, orderNumber, buyerId, farmerId, status, subtotal, deliveryFee, platformFee, totalAmount, deliveryAddress, deliveryDistrict, notes, statusTimeline)
+         VALUES (?, ?, ?, ?, 'ORDER_PLACED', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          orderId, orderNumber, offer.buyerId, offer.farmerId, subtotal, deliveryFee, platformFee, totalAmount,
+          req.body.deliveryAddress || offer.buyerAddress,
+          req.body.deliveryDistrict || offer.buyerDistrict,
+          `Created from negotiated offer #${String(offer.id).slice(0, 8)}`,
+          JSON.stringify(timeline),
+        ]
+      );
+      await conn.execute(
+        `INSERT INTO OrderItems (id, orderId, productId, productName, quantity, unit, unitPrice, totalPrice)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), orderId, offer.productId, offer.productName, Number(offer.quantity), offer.unit, Number(offer.currentPrice), subtotal]
+      );
+      await conn.execute(
+        `INSERT INTO Payments (id, orderId, amount, method, status, transactionId) VALUES (?, ?, ?, ?, 'PENDING', ?)`,
+        [crypto.randomUUID(), orderId, totalAmount, req.body.paymentMethod || 'UPI', `TXN-KK-${Date.now()}`]
+      );
+      await conn.execute(
+        `INSERT INTO Invoices (id, orderId, invoiceNumber, subtotal, deliveryFee, taxAmount, totalAmount, buyerName, buyerAddress, farmerName, farmerAddress, lineItems)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), orderId, `INV-KK-${Date.now().toString().slice(-6)}`, subtotal, deliveryFee, totalAmount, offer.businessName, offer.buyerAddress, offer.farmName, offer.farmerAddress, JSON.stringify(lineItems)]
+      );
+      await conn.execute(`UPDATE Offers SET status = 'CONVERTED_TO_ORDER' WHERE id = ?`, [offer.id]);
+      await conn.execute(`UPDATE Products SET availableQty = GREATEST(0, availableQty - ?) WHERE id = ?`, [Number(offer.quantity), offer.productId]);
     });
 
     await createNotification({
-      userId: offer.farmer.userId,
+      userId: offer.farmerUserId,
       title: 'Negotiated Order Placed',
       message: `Order ${orderNumber} placed at agreed price ₹${offer.currentPrice}/${offer.unit}.`,
       type: 'ORDER',
       link: '/farmer/orders',
     });
 
-    res.status(201).json({ order });
+    res.status(201).json({ order: { id: orderId, orderNumber, totalAmount } });
   } catch (err) {
     next(err);
   }

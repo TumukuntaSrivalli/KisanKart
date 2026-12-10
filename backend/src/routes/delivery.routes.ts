@@ -1,156 +1,153 @@
 import { Router } from 'express';
-import { DeliveryStatus, OrderStatus, UserRole } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import crypto from 'crypto';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute, parseJson } from '../config/db';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
 
 const router = Router();
 
-// Delivery Dashboard: All orders ready for delivery or with active deliveries
-router.get('/', authenticate, authorize(UserRole.DELIVERY_MANAGER, UserRole.ADMIN), async (_req, res, next) => {
+router.get('/', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (_req, res, next) => {
   try {
     const [deliveries, readyOrders, partners] = await Promise.all([
-      prisma.delivery.findMany({
-        include: {
-          order: {
-            include: {
-              items: true,
-              buyer: { include: { user: { select: { fullName: true, phone: true } } } },
-              farmer: { include: { user: { select: { fullName: true, phone: true } } } },
-            },
-          },
-          deliveryProfile: { include: { user: { select: { fullName: true, phone: true } } } },
-        },
-        orderBy: { updatedAt: 'desc' },
-      }),
-      prisma.order.findMany({
-        where: {
-          delivery: null,
-          status: { in: [OrderStatus.FARMER_ACCEPTED, OrderStatus.PREPARING_PRODUCTS, OrderStatus.READY_FOR_PICKUP] },
-        },
-        include: {
-          items: true,
-          buyer: { include: { user: { select: { fullName: true, phone: true } } } },
-          farmer: { include: { user: { select: { fullName: true, phone: true } } } },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      prisma.deliveryProfile.findMany({
-        include: { user: { select: { id: true, fullName: true, phone: true } } },
-      }),
+      query<RowDataPacket[]>(
+        `SELECT d.*, o.orderNumber, o.deliveryDistrict, bp.businessName, fp.farmName
+         FROM Deliveries d
+         JOIN Orders o ON o.id = d.orderId
+         JOIN BuyerProfiles bp ON bp.id = o.buyerId
+         JOIN FarmerProfiles fp ON fp.id = o.farmerId
+         ORDER BY d.updatedAt DESC`
+      ),
+      query<RowDataPacket[]>(
+        `SELECT o.*, fp.farmName, fp.district AS farmerDistrict, bp.businessName
+         FROM Orders o
+         LEFT JOIN Deliveries d ON d.orderId = o.id
+         JOIN FarmerProfiles fp ON fp.id = o.farmerId
+         JOIN BuyerProfiles bp ON bp.id = o.buyerId
+         WHERE d.id IS NULL AND o.status IN ('FARMER_ACCEPTED', 'PREPARING_PRODUCTS', 'READY_FOR_PICKUP')
+         ORDER BY o.createdAt DESC`
+      ),
+      query<RowDataPacket[]>(
+        `SELECT dp.*, u.fullName, u.phone FROM DeliveryProfiles dp JOIN Users u ON u.id = dp.userId`
+      ),
     ]);
 
-    res.json({ deliveries, readyOrders, partners });
+    res.json({
+      deliveries: deliveries.map((d) => ({
+        ...d,
+        trackingNotes: parseJson(d.trackingNotes, []),
+        order: { orderNumber: d.orderNumber, deliveryDistrict: d.deliveryDistrict, buyer: { businessName: d.businessName }, farmer: { farmName: d.farmName } },
+      })),
+      readyOrders: readyOrders.map((o) => ({
+        ...o,
+        farmer: { farmName: o.farmName, district: o.farmerDistrict },
+        buyer: { businessName: o.businessName },
+      })),
+      partners,
+    });
   } catch (err) {
     next(err);
   }
 });
 
-// Assign delivery partner to an order
-router.post('/assign/:orderId', authenticate, authorize(UserRole.DELIVERY_MANAGER, UserRole.ADMIN), async (req: AuthRequest, res, next) => {
+router.post('/assign/:orderId', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
-    const order = await prisma.order.findUnique({
-      where: { id: req.params.orderId },
-      include: { farmer: true, buyer: true },
-    });
+    const rows = await query<RowDataPacket[]>(
+      `SELECT o.*, fp.address AS farmerAddress, bp.userId AS buyerUserId
+       FROM Orders o
+       JOIN FarmerProfiles fp ON fp.id = o.farmerId
+       JOIN BuyerProfiles bp ON bp.id = o.buyerId
+       WHERE o.id = ? LIMIT 1`,
+      [req.params.orderId]
+    );
+    const order = rows[0];
     if (!order) throw new AppError('Order not found', 404);
 
-    const { deliveryProfileId, partnerName, partnerPhone, estimatedDate } = req.body;
-    const delivery = await prisma.delivery.upsert({
-      where: { orderId: order.id },
-      update: {
-        deliveryProfileId: deliveryProfileId || req.user!.deliveryProfileId || null,
-        partnerName: partnerName || 'KisanKart Express Partner',
-        partnerPhone: partnerPhone || '+91 98490 77889',
-        estimatedDate: estimatedDate ? new Date(estimatedDate) : new Date(Date.now() + 86400000),
-        status: DeliveryStatus.ASSIGNED,
-      },
-      create: {
-        orderId: order.id,
-        deliveryProfileId: deliveryProfileId || req.user!.deliveryProfileId || null,
-        partnerName: partnerName || 'KisanKart Express Partner',
-        partnerPhone: partnerPhone || '+91 98490 77889',
-        pickupAddress: order.farmer.address,
-        deliveryAddress: order.deliveryAddress,
-        estimatedDate: estimatedDate ? new Date(estimatedDate) : new Date(Date.now() + 86400000),
-        status: DeliveryStatus.ASSIGNED,
-      },
-    });
+    const { deliveryProfileId, partnerName = 'KisanKart Express Partner', partnerPhone = '+91 98490 77889', estimatedDate } = req.body;
+    const est = estimatedDate ? new Date(estimatedDate) : new Date(Date.now() + 86400000);
+
+    await execute(
+      `INSERT INTO Deliveries (id, orderId, deliveryProfileId, partnerName, partnerPhone, pickupAddress, deliveryAddress, estimatedDate, status, trackingNotes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ASSIGNED', '[]')
+       ON DUPLICATE KEY UPDATE partnerName = VALUES(partnerName), partnerPhone = VALUES(partnerPhone), estimatedDate = VALUES(estimatedDate), status = 'ASSIGNED'`,
+      [crypto.randomUUID(), order.id, deliveryProfileId || req.user!.deliveryProfileId || null, partnerName, partnerPhone, order.farmerAddress, order.deliveryAddress, est]
+    );
 
     await createNotification({
-      userId: order.buyer.userId,
+      userId: order.buyerUserId,
       title: 'Delivery Partner Assigned',
-      message: `${delivery.partnerName} assigned for order ${order.orderNumber}.`,
+      message: `${partnerName} assigned for order ${order.orderNumber}.`,
       type: 'DELIVERY',
       link: '/buyer/orders',
     });
 
-    res.status(201).json({ delivery });
+    res.status(201).json({ message: 'Delivery assigned' });
   } catch (err) {
     next(err);
   }
 });
 
-// Update delivery status, ETA, proof of delivery, or issue report
-router.patch('/:id', authenticate, authorize(UserRole.DELIVERY_MANAGER, UserRole.ADMIN), async (req, res, next) => {
+router.patch('/:id', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (req, res, next) => {
   try {
     const { status, estimatedDate, proofOfDeliveryUrl, issueReport, note } = req.body;
-    const existing = await prisma.delivery.findUnique({
-      where: { id: req.params.id },
-      include: { order: { include: { buyer: true } } },
-    });
+    const rows = await query<RowDataPacket[]>(
+      `SELECT d.*, o.orderNumber, o.statusTimeline, bp.userId AS buyerUserId
+       FROM Deliveries d
+       JOIN Orders o ON o.id = d.orderId
+       JOIN BuyerProfiles bp ON bp.id = o.buyerId
+       WHERE d.id = ? LIMIT 1`,
+      [req.params.id]
+    );
+    const existing = rows[0];
     if (!existing) throw new AppError('Delivery record not found', 404);
 
-    const notes = Array.isArray(existing.trackingNotes) ? [...(existing.trackingNotes as any[])] : [];
+    const notes = parseJson<Array<Record<string, unknown>>>(existing.trackingNotes, []);
     if (status || note || issueReport) {
-      notes.push({
-        status: status || existing.status,
-        note: issueReport || note || 'Status updated',
-        timestamp: new Date().toISOString(),
-      });
+      notes.push({ status: status || existing.status, note: issueReport || note || 'Status updated', timestamp: new Date().toISOString() });
     }
 
-    const updated = await prisma.delivery.update({
-      where: { id: existing.id },
-      data: {
-        ...(status && { status }),
-        ...(estimatedDate && { estimatedDate: new Date(estimatedDate) }),
-        ...(proofOfDeliveryUrl && { proofOfDeliveryUrl }),
-        ...(issueReport !== undefined && { issueReport }),
-        ...(status === 'DELIVERED' && { deliveredAt: new Date() }),
-        trackingNotes: notes,
-      },
-    });
+    await execute(
+      `UPDATE Deliveries SET
+         status = COALESCE(?, status),
+         estimatedDate = COALESCE(?, estimatedDate),
+         proofOfDeliveryUrl = COALESCE(?, proofOfDeliveryUrl),
+         issueReport = COALESCE(?, issueReport),
+         deliveredAt = COALESCE(?, deliveredAt),
+         trackingNotes = ?
+       WHERE id = ?`,
+      [
+        status || null,
+        estimatedDate ? new Date(estimatedDate) : null,
+        proofOfDeliveryUrl || null,
+        issueReport !== undefined ? issueReport : null,
+        status === 'DELIVERED' ? new Date() : null,
+        JSON.stringify(notes),
+        existing.id,
+      ]
+    );
 
-    // Sync corresponding order status
-    const orderStatusMap: Partial<Record<DeliveryStatus, OrderStatus>> = {
-      PICKED_UP: OrderStatus.PICKED_UP,
-      OUT_FOR_DELIVERY: OrderStatus.OUT_FOR_DELIVERY,
-      DELIVERED: OrderStatus.DELIVERED,
+    const orderStatusMap: Record<string, string> = {
+      PICKED_UP: 'PICKED_UP',
+      OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+      DELIVERED: 'DELIVERED',
     };
-
-    if (status && orderStatusMap[status as DeliveryStatus]) {
-      const nextOrderStatus = orderStatusMap[status as DeliveryStatus]!;
-      const timeline = Array.isArray(existing.order.statusTimeline)
-        ? [...(existing.order.statusTimeline as any[])]
-        : [];
+    if (status && orderStatusMap[status]) {
+      const nextOrderStatus = orderStatusMap[status];
+      const timeline = parseJson<Array<Record<string, unknown>>>(existing.statusTimeline, []);
       timeline.push({ status: nextOrderStatus, timestamp: new Date().toISOString(), note: note || `Delivery ${status}` });
-      await prisma.order.update({
-        where: { id: existing.orderId },
-        data: { status: nextOrderStatus, statusTimeline: timeline },
-      });
+      await execute(`UPDATE Orders SET status = ?, statusTimeline = ? WHERE id = ?`, [nextOrderStatus, JSON.stringify(timeline), existing.orderId]);
     }
 
     await createNotification({
-      userId: existing.order.buyer.userId,
-      title: `Delivery Update: ${existing.order.orderNumber}`,
-      message: issueReport ? `Issue reported: ${issueReport}` : `Delivery is now ${(status || existing.status).replace(/_/g, ' ')}.`,
+      userId: existing.buyerUserId,
+      title: `Delivery Update: ${existing.orderNumber}`,
+      message: issueReport ? `Issue reported: ${issueReport}` : `Delivery is now ${String(status || existing.status).replace(/_/g, ' ')}.`,
       type: 'DELIVERY',
       link: '/buyer/orders',
     });
 
-    res.json({ delivery: updated });
+    res.json({ message: 'Delivery updated' });
   } catch (err) {
     next(err);
   }

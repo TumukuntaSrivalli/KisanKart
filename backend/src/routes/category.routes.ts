@@ -1,55 +1,47 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { UserRole } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import crypto from 'crypto';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute, parseJson } from '../config/db';
 import { authenticate, authorize } from '../middleware/auth';
+import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
 
 router.get('/', async (_req, res, next) => {
   try {
-    const categories = await prisma.category.findMany({
-      orderBy: { name: 'asc' },
-      include: { _count: { select: { products: true } } },
-    });
+    const rows = await query<RowDataPacket[]>(
+      `SELECT c.*, (SELECT COUNT(*) FROM Products p WHERE p.categoryId = c.id) AS productCount
+       FROM Categories c ORDER BY c.name ASC`
+    );
+    const categories = rows.map((r) => ({
+      ...r,
+      seasonMonths: parseJson<number[]>(r.seasonMonths, []),
+      _count: { products: Number(r.productCount || 0) },
+    }));
     res.json({ categories });
   } catch (err) {
     next(err);
   }
 });
 
-const categorySchema = z.object({
-  name: z.string().min(2),
-  slug: z.string().min(2),
-  description: z.string().optional(),
-  iconName: z.string().optional(),
-  imageUrl: z.string().optional(),
-  seasonMonths: z.array(z.number().int().min(1).max(12)).optional(),
-});
-
-router.post('/', authenticate, authorize(UserRole.ADMIN), async (req, res, next) => {
+router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const data = categorySchema.parse(req.body);
-    const category = await prisma.category.create({ data });
-    res.status(201).json({ category });
+    const { name, slug, description = '', iconName = 'Sprout', imageUrl = '', seasonMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] } = req.body;
+    if (!name || !slug) throw new AppError('Name and slug are required', 400);
+    const id = crypto.randomUUID();
+    await execute(
+      `INSERT INTO Categories (id, name, slug, description, iconName, imageUrl, seasonMonths) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, name, slug, description, iconName, imageUrl, JSON.stringify(seasonMonths)]
+    );
+    res.status(201).json({ category: { id, name, slug, description, iconName, imageUrl, seasonMonths } });
   } catch (err) {
     next(err);
   }
 });
 
-router.patch('/:id', authenticate, authorize(UserRole.ADMIN), async (req, res, next) => {
+router.delete('/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const data = categorySchema.partial().parse(req.body);
-    const category = await prisma.category.update({ where: { id: req.params.id }, data });
-    res.json({ category });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.delete('/:id', authenticate, authorize(UserRole.ADMIN), async (req, res, next) => {
-  try {
-    await prisma.category.delete({ where: { id: req.params.id } });
+    await execute(`DELETE FROM Categories WHERE id = ?`, [req.params.id]);
     res.json({ message: 'Category deleted' });
   } catch (err) {
     next(err);

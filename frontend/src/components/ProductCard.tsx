@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../router/Router';
 import { MapPin, ShieldCheck, Star, Leaf, Package } from 'lucide-react';
 import { Product } from '../types';
 
@@ -12,7 +12,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
       to={`/products/${product.id}`}
       className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md"
     >
-      <div className="relative h-48 overflow-hidden bg-slate-100">
+      <div className="relative h-44 overflow-hidden bg-slate-100 sm:h-48">
         <img
           src={imageUrl}
           alt={product.name}
@@ -34,11 +34,9 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
       </div>
 
       <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="line-clamp-1 font-display text-base font-bold text-slate-900 group-hover:text-forest-600">
-            {product.name}
-          </h3>
-        </div>
+        <h3 className="line-clamp-1 font-display text-base font-bold text-slate-900 group-hover:text-forest-600">
+          {product.name}
+        </h3>
 
         <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
           <MapPin className="h-3.5 w-3.5 text-forest-500" />

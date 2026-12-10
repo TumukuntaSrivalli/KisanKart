@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import { UserRole } from '@prisma/client';
-import { verifyToken, JwtPayload } from '../utils/jwt';
-import { prisma } from '../config/prisma';
+import { RowDataPacket } from 'mysql2/promise';
+import { verifyToken, JwtPayload, UserRole } from '../utils/jwt';
+import { query } from '../config/db';
 
 export interface AuthRequest extends Request {
   user?: JwtPayload & {
@@ -22,31 +22,36 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     const token = authHeader.split(' ')[1];
     const decoded = verifyToken(token);
 
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.userId },
-      include: {
-        farmerProfile: { select: { id: true } },
-        buyerProfile: { select: { id: true } },
-        deliveryProfile: { select: { id: true } },
-      },
-    });
+    const rows = await query<RowDataPacket[]>(
+      `SELECT u.id, u.email, u.role, u.status,
+              fp.id AS farmerProfileId,
+              bp.id AS buyerProfileId,
+              dp.id AS deliveryProfileId
+       FROM Users u
+       LEFT JOIN FarmerProfiles fp ON fp.userId = u.id
+       LEFT JOIN BuyerProfiles bp ON bp.userId = u.id
+       LEFT JOIN DeliveryProfiles dp ON dp.userId = u.id
+       WHERE u.id = ? LIMIT 1`,
+      [decoded.userId]
+    );
 
+    const user = rows[0];
     if (!user) {
       return res.status(401).json({ error: 'User account not found' });
     }
 
     if (user.status === 'SUSPENDED' || user.status === 'REJECTED') {
-      return res.status(403).json({ error: `Account is ${user.status.toLowerCase()}. Please contact support.` });
+      return res.status(403).json({ error: `Account is ${String(user.status).toLowerCase()}. Please contact support.` });
     }
 
     req.user = {
       userId: user.id,
       email: user.email,
-      role: user.role,
+      role: user.role as UserRole,
       status: user.status,
-      farmerProfileId: user.farmerProfile?.id,
-      buyerProfileId: user.buyerProfile?.id,
-      deliveryProfileId: user.deliveryProfile?.id,
+      farmerProfileId: user.farmerProfileId || undefined,
+      buyerProfileId: user.buyerProfileId || undefined,
+      deliveryProfileId: user.deliveryProfileId || undefined,
     };
 
     next();

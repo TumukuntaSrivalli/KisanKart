@@ -1,80 +1,67 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { ComplaintStatus, ComplaintType, UserRole } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import crypto from 'crypto';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute } from '../config/db';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
 
-// --- REVIEWS ---
-router.post('/reviews', authenticate, authorize(UserRole.BUYER), async (req: AuthRequest, res, next) => {
+router.post('/reviews', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
-    const schema = z.object({
-      orderId: z.string(),
-      productId: z.string(),
-      rating: z.number().int().min(1).max(5),
-      comment: z.string().optional(),
-    });
-    const data = schema.parse({ ...req.body, rating: Number(req.body.rating) });
-
-    const order = await prisma.order.findUnique({ where: { id: data.orderId } });
-    if (!order || order.buyerId !== req.user!.buyerProfileId) {
-      throw new AppError('Order not found', 404);
+    const { orderId, productId, rating, comment = '' } = req.body;
+    const numericRating = Number(rating);
+    if (!orderId || !productId || numericRating < 1 || numericRating > 5) {
+      throw new AppError('Valid orderId, productId, and rating (1-5) required', 400);
     }
 
-    const review = await prisma.review.upsert({
-      where: {
-        orderId_productId_reviewerId: {
-          orderId: data.orderId,
-          productId: data.productId,
-          reviewerId: req.user!.userId,
-        },
-      },
-      update: { rating: data.rating, comment: data.comment },
-      create: {
-        orderId: data.orderId,
-        productId: data.productId,
-        farmerId: order.farmerId,
-        reviewerId: req.user!.userId,
-        rating: data.rating,
-        comment: data.comment,
-      },
-    });
+    const orders = await query<RowDataPacket[]>(`SELECT id, buyerId, farmerId FROM Orders WHERE id = ? LIMIT 1`, [orderId]);
+    if (!orders[0] || orders[0].buyerId !== req.user!.buyerProfileId) throw new AppError('Order not found', 404);
 
-    // Recalculate farmer rating average
-    const agg = await prisma.review.aggregate({
-      where: { farmerId: order.farmerId },
-      _avg: { rating: true },
-      _count: { rating: true },
-    });
-    await prisma.farmerProfile.update({
-      where: { id: order.farmerId },
-      data: {
-        ratingAvg: Number((agg._avg.rating || 0).toFixed(2)),
-        ratingCount: agg._count.rating,
-      },
-    });
+    await execute(
+      `INSERT INTO Reviews (id, orderId, productId, farmerId, reviewerId, rating, comment) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE rating = VALUES(rating), comment = VALUES(comment)`,
+      [crypto.randomUUID(), orderId, productId, orders[0].farmerId, req.user!.userId, numericRating, comment]
+    );
 
-    res.status(201).json({ review });
+    const agg = await query<RowDataPacket[]>(
+      `SELECT AVG(rating) AS avgRating, COUNT(*) AS cnt FROM Reviews WHERE farmerId = ?`,
+      [orders[0].farmerId]
+    );
+    await execute(
+      `UPDATE FarmerProfiles SET ratingAvg = ?, ratingCount = ? WHERE id = ?`,
+      [Number(Number(agg[0]?.avgRating || 0).toFixed(2)), Number(agg[0]?.cnt || 0), orders[0].farmerId]
+    );
+
+    res.status(201).json({ message: 'Review saved' });
   } catch (err) {
     next(err);
   }
 });
 
-// --- COMPLAINTS & DISPUTES ---
 router.get('/complaints', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const where = req.user!.role === UserRole.ADMIN ? {} : { filedById: req.user!.userId };
-    const complaints = await prisma.complaint.findMany({
-      where,
-      include: {
-        filedBy: { select: { fullName: true, email: true, role: true } },
-        order: { select: { orderNumber: true, totalAmount: true } },
-      },
-      orderBy: { createdAt: 'desc' },
+    let sql = `
+      SELECT c.*, u.fullName, u.email, u.role, o.orderNumber, o.totalAmount
+      FROM Complaints c
+      JOIN Users u ON u.id = c.filedById
+      LEFT JOIN Orders o ON o.id = c.orderId
+      WHERE 1=1`;
+    const params: unknown[] = [];
+    if (req.user!.role !== 'ADMIN') {
+      sql += ` AND c.filedById = ?`;
+      params.push(req.user!.userId);
+    }
+    sql += ` ORDER BY c.createdAt DESC`;
+
+    const complaints = await query<RowDataPacket[]>(sql, params);
+    res.json({
+      complaints: complaints.map((c) => ({
+        ...c,
+        filedBy: { fullName: c.fullName, email: c.email, role: c.role },
+        order: c.orderNumber ? { orderNumber: c.orderNumber, totalAmount: c.totalAmount } : null,
+      })),
     });
-    res.json({ complaints });
   } catch (err) {
     next(err);
   }
@@ -82,57 +69,48 @@ router.get('/complaints', authenticate, async (req: AuthRequest, res, next) => {
 
 router.post('/complaints', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const schema = z.object({
-      orderId: z.string().optional(),
-      type: z.nativeEnum(ComplaintType),
-      subject: z.string().min(3),
-      description: z.string().min(10),
-    });
-    const data = schema.parse(req.body);
-    const complaint = await prisma.complaint.create({
-      data: {
-        orderId: data.orderId || null,
-        filedById: req.user!.userId,
-        type: data.type,
-        subject: data.subject,
-        description: data.description,
-      },
-    });
-    res.status(201).json({ complaint });
+    const { orderId, type = 'OTHER', subject, description } = req.body;
+    if (!subject || !description || String(description).length < 5) {
+      throw new AppError('Subject and description are required', 400);
+    }
+    const id = crypto.randomUUID();
+    await execute(
+      `INSERT INTO Complaints (id, orderId, filedById, type, subject, description) VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, orderId || null, req.user!.userId, type, subject, description]
+    );
+    res.status(201).json({ complaint: { id, subject } });
   } catch (err) {
     next(err);
   }
 });
 
-router.patch('/complaints/:id', authenticate, authorize(UserRole.ADMIN), async (req, res, next) => {
+router.patch('/complaints/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const { status, resolution } = req.body as { status: ComplaintStatus; resolution?: string };
-    const updated = await prisma.complaint.update({
-      where: { id: req.params.id },
-      data: {
-        status,
-        resolution,
-        ...(status === ComplaintStatus.RESOLVED ? { resolvedAt: new Date() } : {}),
-      },
-    });
-    res.json({ complaint: updated });
+    const { status, resolution } = req.body;
+    await execute(
+      `UPDATE Complaints SET status = ?, resolution = ?, resolvedAt = ? WHERE id = ?`,
+      [status, resolution || null, status === 'RESOLVED' ? new Date() : null, req.params.id]
+    );
+    res.json({ message: 'Complaint updated' });
   } catch (err) {
     next(err);
   }
 });
 
-// --- NOTIFICATIONS ---
 router.get('/notifications', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const notifications = await prisma.notification.findMany({
-      where: { userId: req.user!.userId },
-      orderBy: { createdAt: 'desc' },
-      take: 30,
+    const notifications = await query<RowDataPacket[]>(
+      `SELECT * FROM Notifications WHERE userId = ? ORDER BY createdAt DESC LIMIT 30`,
+      [req.user!.userId]
+    );
+    const unreadRows = await query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM Notifications WHERE userId = ? AND isRead = FALSE`,
+      [req.user!.userId]
+    );
+    res.json({
+      notifications: notifications.map((n) => ({ ...n, isRead: Boolean(n.isRead) })),
+      unreadCount: Number(unreadRows[0]?.cnt || 0),
     });
-    const unreadCount = await prisma.notification.count({
-      where: { userId: req.user!.userId, isRead: false },
-    });
-    res.json({ notifications, unreadCount });
   } catch (err) {
     next(err);
   }
@@ -140,10 +118,7 @@ router.get('/notifications', authenticate, async (req: AuthRequest, res, next) =
 
 router.patch('/notifications/read-all', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    await prisma.notification.updateMany({
-      where: { userId: req.user!.userId, isRead: false },
-      data: { isRead: true },
-    });
+    await execute(`UPDATE Notifications SET isRead = TRUE WHERE userId = ? AND isRead = FALSE`, [req.user!.userId]);
     res.json({ message: 'All notifications marked as read' });
   } catch (err) {
     next(err);

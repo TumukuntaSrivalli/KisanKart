@@ -1,4 +1,5 @@
-import { prisma } from '../config/prisma';
+import crypto from 'crypto';
+import { execute } from '../config/db';
 import { getIO } from '../config/socket';
 
 export async function createNotification(params: {
@@ -8,15 +9,24 @@ export async function createNotification(params: {
   type: 'OFFER' | 'ORDER' | 'DELIVERY' | 'COMPLAINT' | 'SYSTEM';
   link?: string;
 }) {
-  const notification = await prisma.notification.create({
-    data: {
-      userId: params.userId,
-      title: params.title,
-      message: params.message,
-      type: params.type,
-      link: params.link,
-    },
-  });
+  const id = crypto.randomUUID();
+  const createdAt = new Date();
+  await execute(
+    `INSERT INTO Notifications (id, userId, title, message, type, link, isRead, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, FALSE, ?)`,
+    [id, params.userId, params.title, params.message, params.type, params.link || null, createdAt]
+  );
+
+  const notification = {
+    id,
+    userId: params.userId,
+    title: params.title,
+    message: params.message,
+    type: params.type,
+    link: params.link || null,
+    isRead: false,
+    createdAt: createdAt.toISOString(),
+  };
 
   const io = getIO();
   if (io) {

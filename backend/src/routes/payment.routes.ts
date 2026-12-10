@@ -1,104 +1,96 @@
 import { Router } from 'express';
-import { PaymentStatus, OrderStatus, UserRole } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute, parseJson } from '../config/db';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
 
-// List payments for buyer/farmer/admin
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const where: Record<string, unknown> = {};
-    if (req.user!.role === UserRole.BUYER) {
-      where.order = { buyerId: req.user!.buyerProfileId };
-    } else if (req.user!.role === UserRole.FARMER) {
-      where.order = { farmerId: req.user!.farmerProfileId };
+    let sql = `
+      SELECT py.*, o.orderNumber, o.status AS orderStatus, bp.businessName, fp.farmName
+      FROM Payments py
+      JOIN Orders o ON o.id = py.orderId
+      JOIN BuyerProfiles bp ON bp.id = o.buyerId
+      JOIN FarmerProfiles fp ON fp.id = o.farmerId
+      WHERE 1=1`;
+    const params: unknown[] = [];
+
+    if (req.user!.role === 'BUYER') {
+      sql += ` AND o.buyerId = ?`;
+      params.push(req.user!.buyerProfileId!);
+    } else if (req.user!.role === 'FARMER') {
+      sql += ` AND o.farmerId = ?`;
+      params.push(req.user!.farmerProfileId!);
     }
+    sql += ` ORDER BY py.createdAt DESC`;
 
-    const payments = await prisma.payment.findMany({
-      where,
-      include: {
-        order: {
-          select: {
-            id: true,
-            orderNumber: true,
-            status: true,
-            createdAt: true,
-            buyer: { select: { businessName: true } },
-            farmer: { select: { farmName: true } },
-            invoice: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
+    const payments = await query<RowDataPacket[]>(sql, params);
     res.json({ payments });
   } catch (err) {
     next(err);
   }
 });
 
-// Mock Pay / Complete Payment
-router.post('/:orderId/pay', authenticate, authorize(UserRole.BUYER, UserRole.ADMIN), async (req: AuthRequest, res, next) => {
+router.post('/:orderId/pay', authenticate, authorize('BUYER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
     const { method = 'UPI', simulateFail = false } = req.body;
-    const payment = await prisma.payment.findUnique({
-      where: { orderId: req.params.orderId },
-      include: { order: true },
-    });
+    const rows = await query<RowDataPacket[]>(
+      `SELECT py.*, o.status AS orderStatus, o.statusTimeline FROM Payments py JOIN Orders o ON o.id = py.orderId WHERE py.orderId = ? LIMIT 1`,
+      [req.params.orderId]
+    );
+    const payment = rows[0];
     if (!payment) throw new AppError('Payment record not found', 404);
 
     if (simulateFail) {
-      const failed = await prisma.payment.update({
-        where: { id: payment.id },
-        data: { status: PaymentStatus.FAILED, method },
-      });
-      return res.status(402).json({ error: 'Payment simulation failed', payment: failed });
+      await execute(`UPDATE Payments SET status = 'FAILED', method = ? WHERE id = ?`, [method, payment.id]);
+      return res.status(402).json({ error: 'Payment simulation failed' });
     }
 
-    const updated = await prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: PaymentStatus.COMPLETED,
-        method,
-        paidAt: new Date(),
-        transactionId: `TXN-KK-${Date.now()}`,
-      },
-    });
+    await execute(
+      `UPDATE Payments SET status = 'COMPLETED', method = ?, paidAt = ?, transactionId = ? WHERE id = ?`,
+      [method, new Date(), `TXN-KK-${Date.now()}`, payment.id]
+    );
 
-    if (payment.order.status === OrderStatus.DELIVERED) {
-      const timeline = Array.isArray(payment.order.statusTimeline) ? [...(payment.order.statusTimeline as any[])] : [];
+    if (payment.orderStatus === 'DELIVERED') {
+      const timeline = parseJson<Array<Record<string, unknown>>>(payment.statusTimeline, []);
       timeline.push({ status: 'PAYMENT_COMPLETED', timestamp: new Date().toISOString(), note: `Paid via ${method}` });
-      await prisma.order.update({
-        where: { id: payment.orderId },
-        data: { status: OrderStatus.PAYMENT_COMPLETED, statusTimeline: timeline },
-      });
+      await execute(`UPDATE Orders SET status = 'PAYMENT_COMPLETED', statusTimeline = ? WHERE id = ?`, [JSON.stringify(timeline), payment.orderId]);
     }
 
-    res.json({ payment: updated });
+    res.json({ message: 'Payment completed' });
   } catch (err) {
     next(err);
   }
 });
 
-// List Invoices
 router.get('/invoices', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const where: Record<string, unknown> = {};
-    if (req.user!.role === UserRole.BUYER) {
-      where.order = { buyerId: req.user!.buyerProfileId };
-    } else if (req.user!.role === UserRole.FARMER) {
-      where.order = { farmerId: req.user!.farmerProfileId };
-    }
+    let sql = `
+      SELECT inv.*, o.orderNumber, o.status AS orderStatus
+      FROM Invoices inv
+      JOIN Orders o ON o.id = inv.orderId
+      WHERE 1=1`;
+    const params: unknown[] = [];
 
-    const invoices = await prisma.invoice.findMany({
-      where,
-      include: { order: { select: { orderNumber: true, status: true, payment: true } } },
-      orderBy: { issuedAt: 'desc' },
+    if (req.user!.role === 'BUYER') {
+      sql += ` AND o.buyerId = ?`;
+      params.push(req.user!.buyerProfileId!);
+    } else if (req.user!.role === 'FARMER') {
+      sql += ` AND o.farmerId = ?`;
+      params.push(req.user!.farmerProfileId!);
+    }
+    sql += ` ORDER BY inv.issuedAt DESC`;
+
+    const invoices = await query<RowDataPacket[]>(sql, params);
+    res.json({
+      invoices: invoices.map((inv) => ({
+        ...inv,
+        lineItems: parseJson(inv.lineItems, []),
+        order: { orderNumber: inv.orderNumber, status: inv.orderStatus },
+      })),
     });
-    res.json({ invoices });
   } catch (err) {
     next(err);
   }

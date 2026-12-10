@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../router/Router';
 import { Sprout, Mail, Phone, MapPin } from 'lucide-react';
 
 export const Footer: React.FC = () => {

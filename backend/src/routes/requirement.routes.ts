@@ -1,98 +1,74 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { PriceUnit, RequirementStatus, UserRole } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import crypto from 'crypto';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute } from '../config/db';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
 
-// Public / Farmers / Buyers: List Purchase Requirements
 router.get('/', async (req, res, next) => {
   try {
-    const { status, district, mine } = req.query;
-    const where: Record<string, unknown> = {};
-    if (status && status !== 'ALL') where.status = status;
-    if (district && district !== 'ALL') where.deliveryDistrict = String(district);
-    if (mine) where.buyerId = String(mine);
+    const { status, district } = req.query;
+    let sql = `
+      SELECT r.*, bp.businessName, u.fullName AS buyerName, c.name AS categoryName,
+             (SELECT COUNT(*) FROM Offers o WHERE o.requirementId = r.id) AS offersCount
+      FROM BuyerRequirements r
+      JOIN BuyerProfiles bp ON bp.id = r.buyerId
+      JOIN Users u ON u.id = bp.userId
+      LEFT JOIN Categories c ON c.id = r.categoryId
+      WHERE 1=1`;
+    const params: unknown[] = [];
+    if (status && status !== 'ALL') {
+      sql += ` AND r.status = ?`;
+      params.push(String(status));
+    }
+    if (district && district !== 'ALL') {
+      sql += ` AND r.deliveryDistrict = ?`;
+      params.push(String(district));
+    }
+    sql += ` ORDER BY r.createdAt DESC`;
+    const rows = await query<RowDataPacket[]>(sql, params);
 
-    const requirements = await prisma.buyerRequirement.findMany({
-      where,
-      include: {
-        buyer: { include: { user: { select: { fullName: true } } } },
-        category: true,
-        offers: {
-          include: {
-            farmer: { select: { id: true, farmName: true, district: true, verificationStatus: true, ratingAvg: true } },
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
+    res.json({
+      requirements: rows.map((r) => ({
+        ...r,
+        buyer: { id: r.buyerId, businessName: r.businessName, user: { fullName: r.buyerName } },
+        category: r.categoryName ? { id: r.categoryId, name: r.categoryName } : null,
+        offers: new Array(Number(r.offersCount || 0)).fill({}),
+      })),
     });
-    res.json({ requirements });
   } catch (err) {
     next(err);
   }
 });
 
-const reqSchema = z.object({
-  categoryId: z.string().optional(),
-  title: z.string().min(3),
-  productName: z.string().min(2),
-  quantityNeeded: z.number().positive(),
-  unit: z.nativeEnum(PriceUnit).default(PriceUnit.KG),
-  preferredMaxPrice: z.number().positive().optional(),
-  requiredByDate: z.string(),
-  deliveryDistrict: z.string().min(2),
-  deliveryAddress: z.string().min(5),
-  notes: z.string().optional(),
-});
-
-router.post('/', authenticate, authorize(UserRole.BUYER), async (req: AuthRequest, res, next) => {
+router.post('/', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
-    const data = reqSchema.parse({
-      ...req.body,
-      quantityNeeded: Number(req.body.quantityNeeded),
-      preferredMaxPrice: req.body.preferredMaxPrice ? Number(req.body.preferredMaxPrice) : undefined,
-    });
-
-    const requirement = await prisma.buyerRequirement.create({
-      data: {
-        buyerId: req.user!.buyerProfileId!,
-        categoryId: data.categoryId || null,
-        title: data.title,
-        productName: data.productName,
-        quantityNeeded: data.quantityNeeded,
-        unit: data.unit,
-        preferredMaxPrice: data.preferredMaxPrice,
-        requiredByDate: new Date(data.requiredByDate),
-        deliveryDistrict: data.deliveryDistrict,
-        deliveryAddress: data.deliveryAddress,
-        notes: data.notes,
-        status: RequirementStatus.OPEN,
-      },
-      include: { category: true },
-    });
-
-    res.status(201).json({ requirement });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.patch('/:id/status', authenticate, authorize(UserRole.BUYER, UserRole.ADMIN), async (req: AuthRequest, res, next) => {
-  try {
-    const existing = await prisma.buyerRequirement.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw new AppError('Requirement not found', 404);
-    if (req.user!.role === UserRole.BUYER && existing.buyerId !== req.user!.buyerProfileId) {
-      throw new AppError('Not authorized', 403);
+    const { categoryId, title, productName, quantityNeeded, unit = 'KG', preferredMaxPrice, requiredByDate, deliveryDistrict, deliveryAddress, notes } = req.body;
+    if (!title || !productName || Number(quantityNeeded) <= 0 || !requiredByDate || !deliveryDistrict) {
+      throw new AppError('Please fill all required fields', 400);
     }
 
-    const updated = await prisma.buyerRequirement.update({
-      where: { id: req.params.id },
-      data: { status: req.body.status },
-    });
-    res.json({ requirement: updated });
+    const id = crypto.randomUUID();
+    await execute(
+      `INSERT INTO BuyerRequirements (id, buyerId, categoryId, title, productName, quantityNeeded, unit, preferredMaxPrice, requiredByDate, deliveryDistrict, deliveryAddress, notes, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')`,
+      [id, req.user!.buyerProfileId!, categoryId || null, title, productName, Number(quantityNeeded), unit, preferredMaxPrice ? Number(preferredMaxPrice) : null, new Date(requiredByDate), deliveryDistrict, deliveryAddress || deliveryDistrict, notes || null]
+    );
+    res.status(201).json({ requirement: { id, title } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id/status', authenticate, authorize('BUYER', 'ADMIN'), async (req: AuthRequest, res, next) => {
+  try {
+    const rows = await query<RowDataPacket[]>(`SELECT buyerId FROM BuyerRequirements WHERE id = ? LIMIT 1`, [req.params.id]);
+    if (!rows[0]) throw new AppError('Requirement not found', 404);
+    if (req.user!.role === 'BUYER' && rows[0].buyerId !== req.user!.buyerProfileId) throw new AppError('Not authorized', 403);
+    await execute(`UPDATE BuyerRequirements SET status = ? WHERE id = ?`, [req.body.status, req.params.id]);
+    res.json({ message: 'Status updated' });
   } catch (err) {
     next(err);
   }

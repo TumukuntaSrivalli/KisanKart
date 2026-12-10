@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Routes, Route, Link } from 'react-router-dom';
+import { Routes, Route, Link } from '../../router/Router';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -118,7 +118,7 @@ export const BuyerDashboard: React.FC = () => {
         </div>
       )}
 
-      <Routes>
+      <Routes basePath="/buyer">
         <Route
           index
           element={

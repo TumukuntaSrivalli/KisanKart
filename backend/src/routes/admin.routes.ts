@@ -1,69 +1,57 @@
 import { Router } from 'express';
-import { AccountStatus, UserRole, VerificationStatus } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute } from '../config/db';
 import { authenticate, authorize } from '../middleware/auth';
 
 const router = Router();
 
-// Platform public stats (used on Landing Page)
 router.get('/public-stats', async (_req, res, next) => {
   try {
     const [farmers, buyers, products, orders] = await Promise.all([
-      prisma.farmerProfile.count(),
-      prisma.buyerProfile.count(),
-      prisma.product.count({ where: { status: 'ACTIVE' } }),
-      prisma.order.count(),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM FarmerProfiles`),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM BuyerProfiles`),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM Products WHERE status = 'ACTIVE'`),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM Orders`),
     ]);
-    res.json({ stats: { farmers, buyers, products, orders } });
+    res.json({
+      stats: {
+        farmers: Number(farmers[0]?.cnt || 0),
+        buyers: Number(buyers[0]?.cnt || 0),
+        products: Number(products[0]?.cnt || 0),
+        orders: Number(orders[0]?.cnt || 0),
+      },
+    });
   } catch (err) {
     next(err);
   }
 });
 
-// Admin Dashboard Overview & Analytics
-router.get('/dashboard', authenticate, authorize(UserRole.ADMIN), async (_req, res, next) => {
+router.get('/dashboard', authenticate, authorize('ADMIN'), async (_req, res, next) => {
   try {
-    const [
-      totalFarmers,
-      totalBuyers,
-      totalProducts,
-      totalOrders,
-      pendingVerifications,
-      openComplaints,
-      orders,
-    ] = await Promise.all([
-      prisma.farmerProfile.count(),
-      prisma.buyerProfile.count(),
-      prisma.product.count(),
-      prisma.order.count(),
-      prisma.farmerProfile.count({ where: { verificationStatus: VerificationStatus.PENDING } }),
-      prisma.complaint.count({ where: { status: { in: ['OPEN', 'IN_REVIEW'] } } }),
-      prisma.order.findMany({
-        include: {
-          buyer: { select: { businessName: true } },
-          farmer: { select: { farmName: true } },
-          payment: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
+    const [farmers, buyers, products, orders, pendingVerif, openComplaints] = await Promise.all([
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM FarmerProfiles`),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM BuyerProfiles`),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM Products`),
+      query<RowDataPacket[]>(`SELECT * FROM Orders ORDER BY createdAt DESC`),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM FarmerProfiles WHERE verificationStatus = 'PENDING'`),
+      query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM Complaints WHERE status IN ('OPEN', 'IN_REVIEW')`),
     ]);
 
-    const gmv = orders.filter((o) => o.status !== 'CANCELLED').reduce((acc, o) => acc + o.totalAmount, 0);
-
+    const gmv = orders.filter((o) => o.status !== 'CANCELLED').reduce((acc, o) => acc + Number(o.totalAmount), 0);
     const districtMap = new Map<string, number>();
     for (const o of orders) {
-      districtMap.set(o.deliveryDistrict, (districtMap.get(o.deliveryDistrict) || 0) + o.totalAmount);
+      districtMap.set(o.deliveryDistrict, (districtMap.get(o.deliveryDistrict) || 0) + Number(o.totalAmount));
     }
     const districtChart = Array.from(districtMap.entries()).map(([district, value]) => ({ district, value }));
 
     res.json({
       stats: {
-        totalFarmers,
-        totalBuyers,
-        totalProducts,
-        totalOrders,
-        pendingVerifications,
-        openComplaints,
+        totalFarmers: Number(farmers[0]?.cnt || 0),
+        totalBuyers: Number(buyers[0]?.cnt || 0),
+        totalProducts: Number(products[0]?.cnt || 0),
+        totalOrders: orders.length,
+        pendingVerifications: Number(pendingVerif[0]?.cnt || 0),
+        openComplaints: Number(openComplaints[0]?.cnt || 0),
         gmv,
       },
       districtChart,
@@ -74,57 +62,56 @@ router.get('/dashboard', authenticate, authorize(UserRole.ADMIN), async (_req, r
   }
 });
 
-// Admin: List all users
-router.get('/users', authenticate, authorize(UserRole.ADMIN), async (req, res, next) => {
+router.get('/users', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const { role } = req.query;
-    const where = role && role !== 'ALL' ? { role: role as UserRole } : {};
-    const users = await prisma.user.findMany({
-      where,
-      select: {
-        id: true,
-        email: true,
-        fullName: true,
-        phone: true,
-        role: true,
-        status: true,
-        createdAt: true,
-        farmerProfile: true,
-        buyerProfile: true,
-        deliveryProfile: true,
-      },
-      orderBy: { createdAt: 'desc' },
+    let sql = `
+      SELECT u.id, u.email, u.fullName, u.phone, u.role, u.status, u.createdAt,
+             fp.id AS farmerId, fp.farmName, fp.verificationStatus AS farmerVerif,
+             bp.id AS buyerId, bp.businessName
+      FROM Users u
+      LEFT JOIN FarmerProfiles fp ON fp.userId = u.id
+      LEFT JOIN BuyerProfiles bp ON bp.userId = u.id
+      WHERE 1=1`;
+    const params: unknown[] = [];
+    if (role && role !== 'ALL') {
+      sql += ` AND u.role = ?`;
+      params.push(String(role));
+    }
+    sql += ` ORDER BY u.createdAt DESC`;
+
+    const users = await query<RowDataPacket[]>(sql, params);
+    res.json({
+      users: users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        fullName: u.fullName,
+        phone: u.phone,
+        role: u.role,
+        status: u.status,
+        createdAt: u.createdAt,
+        farmerProfile: u.farmerId ? { id: u.farmerId, farmName: u.farmName, verificationStatus: u.farmerVerif } : null,
+        buyerProfile: u.buyerId ? { id: u.buyerId, businessName: u.businessName } : null,
+      })),
     });
-    res.json({ users });
   } catch (err) {
     next(err);
   }
 });
 
-// Admin: Approve/Suspend/Reject user account
-router.patch('/users/:id/status', authenticate, authorize(UserRole.ADMIN), async (req, res, next) => {
+router.patch('/users/:id/status', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const { status } = req.body as { status: AccountStatus };
-    const user = await prisma.user.update({
-      where: { id: req.params.id },
-      data: { status },
-      select: { id: true, email: true, fullName: true, status: true, role: true },
-    });
-    res.json({ user });
+    await execute(`UPDATE Users SET status = ? WHERE id = ?`, [req.body.status, req.params.id]);
+    res.json({ message: 'User status updated' });
   } catch (err) {
     next(err);
   }
 });
 
-// Admin: Verify or Reject Farmer Profile
-router.patch('/farmers/:farmerId/verification', authenticate, authorize(UserRole.ADMIN), async (req, res, next) => {
+router.patch('/farmers/:farmerId/verification', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const { verificationStatus } = req.body as { verificationStatus: VerificationStatus };
-    const farmer = await prisma.farmerProfile.update({
-      where: { id: req.params.farmerId },
-      data: { verificationStatus },
-    });
-    res.json({ farmer });
+    await execute(`UPDATE FarmerProfiles SET verificationStatus = ? WHERE id = ?`, [req.body.verificationStatus, req.params.farmerId]);
+    res.json({ message: 'Farmer verification updated' });
   } catch (err) {
     next(err);
   }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route } from '../../router/Router';
 import {
   LayoutDashboard,
   Users,
@@ -61,7 +61,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      <Routes>
+      <Routes basePath="/admin">
         <Route
           index
           element={
@@ -101,9 +101,54 @@ export const AdminDashboard: React.FC = () => {
         <Route
           path="users"
           element={
-            <div className="card p-6">
+            <div className="card p-4 sm:p-6">
               <h2 className="font-display text-xl font-bold text-slate-900">Account Management & Farmer Verification</h2>
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-4 space-y-3 md:hidden">
+                {users.map((u) => (
+                  <div key={u.id} className="rounded-xl border border-slate-200 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-900">{u.fullName}</p>
+                        <p className="truncate text-xs text-slate-500">{u.email} • {u.role}</p>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${u.status === 'ACTIVE' ? 'bg-forest-100 text-forest-700' : 'bg-red-100 text-red-700'}`}>
+                        {u.status}
+                      </span>
+                    </div>
+                    {u.farmerProfile && (
+                      <p className="mt-1 text-xs text-slate-600">Farm Verification: {u.farmerProfile.verificationStatus}</p>
+                    )}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {u.farmerProfile && u.farmerProfile.verificationStatus !== 'VERIFIED' && (
+                        <button
+                          onClick={async () => {
+                            await api.patch(`/admin/farmers/${u.farmerProfile.id}/verification`, { verificationStatus: 'VERIFIED' });
+                            notifyToast(`Verified ${u.farmerProfile.farmName}!`);
+                            loadAll();
+                          }}
+                          className="btn-primary py-1.5 px-3 text-xs"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" /> Verify Farm
+                        </button>
+                      )}
+                      {u.role !== 'ADMIN' && (
+                        <button
+                          onClick={async () => {
+                            const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+                            await api.patch(`/admin/users/${u.id}/status`, { status: next });
+                            notifyToast(`User ${next.toLowerCase()}`);
+                            loadAll();
+                          }}
+                          className="btn-secondary py-1.5 px-3 text-xs"
+                        >
+                          {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                     <tr>

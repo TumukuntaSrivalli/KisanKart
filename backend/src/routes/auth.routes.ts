@@ -1,144 +1,166 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { z } from 'zod';
-import { UserRole, VerificationStatus } from '@prisma/client';
-import { prisma } from '../config/prisma';
-import { signToken } from '../utils/jwt';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute, withTransaction, parseJson } from '../config/db';
+import { signToken, UserRole } from '../utils/jwt';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
 const router = Router();
 
-const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  fullName: z.string().min(2),
-  phone: z.string().min(8),
-  role: z.enum(['FARMER', 'BUYER', 'DELIVERY_MANAGER']),
-  language: z.enum(['en', 'te', 'hi']).optional(),
-  // Farmer fields
-  farmName: z.string().optional(),
-  district: z.string().optional(),
-  state: z.string().optional(),
-  address: z.string().optional(),
-  description: z.string().optional(),
-  farmSizeAcres: z.number().optional(),
-  primaryCrops: z.array(z.string()).optional(),
-  // Buyer fields
-  businessName: z.string().optional(),
-  businessType: z.string().optional(),
-  gstNumber: z.string().optional(),
-  city: z.string().optional(),
-  // Delivery fields
-  vehicleType: z.string().optional(),
-  vehicleNumber: z.string().optional(),
-});
+async function getUserWithProfile(userId: string) {
+  const users = await query<RowDataPacket[]>(
+    `SELECT id, email, fullName, phone, role, status, language, avatarUrl, createdAt FROM Users WHERE id = ? LIMIT 1`,
+    [userId]
+  );
+  const user = users[0];
+  if (!user) return null;
+
+  const [farmers, buyers, deliveries] = await Promise.all([
+    query<RowDataPacket[]>(`SELECT * FROM FarmerProfiles WHERE userId = ? LIMIT 1`, [userId]),
+    query<RowDataPacket[]>(`SELECT * FROM BuyerProfiles WHERE userId = ? LIMIT 1`, [userId]),
+    query<RowDataPacket[]>(`SELECT * FROM DeliveryProfiles WHERE userId = ? LIMIT 1`, [userId]),
+  ]);
+
+  const farmerProfile = farmers[0]
+    ? { ...farmers[0], primaryCrops: parseJson<string[]>(farmers[0].primaryCrops, []) }
+    : null;
+  const deliveryProfile = deliveries[0]
+    ? { ...deliveries[0], serviceAreas: parseJson<string[]>(deliveries[0].serviceAreas, []) }
+    : null;
+
+  return {
+    ...user,
+    farmerProfile,
+    buyerProfile: buyers[0] || null,
+    deliveryProfile,
+  };
+}
 
 router.post('/register', async (req, res, next) => {
   try {
-    const data = registerSchema.parse(req.body);
-    const existing = await prisma.user.findUnique({ where: { email: data.email.toLowerCase() } });
-    if (existing) {
+    const {
+      email,
+      password,
+      fullName,
+      phone,
+      role,
+      language = 'en',
+      farmName,
+      district,
+      state = 'Telangana',
+      address,
+      description = '',
+      farmSizeAcres = 5,
+      primaryCrops = ['Vegetables'],
+      businessName,
+      businessType = 'Retailer',
+      gstNumber = null,
+      city = 'Hyderabad',
+      vehicleType = 'Mini Truck',
+      vehicleNumber = 'TS 09 XX 0000',
+    } = req.body;
+
+    if (!email || !String(email).includes('@')) throw new AppError('Valid email is required', 400);
+    if (!password || String(password).length < 6) throw new AppError('Password must be at least 6 characters', 400);
+    if (!fullName || !phone || !['FARMER', 'BUYER', 'DELIVERY_MANAGER'].includes(role)) {
+      throw new AppError('Valid fullName, phone, and role are required', 400);
+    }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const existing = await query<RowDataPacket[]>(`SELECT id FROM Users WHERE email = ? LIMIT 1`, [normalizedEmail]);
+    if (existing.length > 0) {
       throw new AppError('An account with this email already exists', 409);
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 10);
+    const passwordHash = await bcrypt.hash(String(password), 10);
+    const userId = crypto.randomUUID();
 
-    const user = await prisma.user.create({
-      data: {
-        email: data.email.toLowerCase(),
-        passwordHash,
-        fullName: data.fullName,
-        phone: data.phone,
-        role: data.role as UserRole,
-        language: data.language || 'en',
-        ...(data.role === 'FARMER' && {
-          farmerProfile: {
-            create: {
-              farmName: data.farmName || `${data.fullName}'s Farm`,
-              description: data.description || '',
-              state: data.state || 'Telangana',
-              district: data.district || 'Rangareddy',
-              address: data.address || 'Telangana, India',
-              farmSizeAcres: data.farmSizeAcres || 5,
-              primaryCrops: data.primaryCrops || ['Vegetables'],
-              verificationStatus: VerificationStatus.PENDING,
-            },
-          },
-        }),
-        ...(data.role === 'BUYER' && {
-          buyerProfile: {
-            create: {
-              businessName: data.businessName || `${data.fullName} Enterprises`,
-              businessType: data.businessType || 'Retailer',
-              gstNumber: data.gstNumber,
-              description: data.description || '',
-              state: data.state || 'Telangana',
-              district: data.district || 'Hyderabad',
-              city: data.city || 'Hyderabad',
-              address: data.address || 'Hyderabad, Telangana',
-              verificationStatus: VerificationStatus.VERIFIED,
-            },
-          },
-        }),
-        ...(data.role === 'DELIVERY_MANAGER' && {
-          deliveryProfile: {
-            create: {
-              vehicleType: data.vehicleType || 'Mini Truck',
-              vehicleNumber: data.vehicleNumber || 'TS 09 XX 0000',
-              serviceAreas: [data.district || 'Hyderabad', 'Rangareddy'],
-            },
-          },
-        }),
-      },
-      include: {
-        farmerProfile: true,
-        buyerProfile: true,
-        deliveryProfile: true,
-      },
+    await withTransaction(async (conn) => {
+      await conn.execute(
+        `INSERT INTO Users (id, email, passwordHash, fullName, phone, role, language) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [userId, normalizedEmail, passwordHash, fullName, phone, role, language]
+      );
+
+      if (role === 'FARMER') {
+        await conn.execute(
+          `INSERT INTO FarmerProfiles (id, userId, farmName, description, state, district, address, farmSizeAcres, primaryCrops, verificationStatus)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`,
+          [
+            crypto.randomUUID(),
+            userId,
+            farmName || `${fullName}'s Farm`,
+            description,
+            state,
+            district || 'Rangareddy',
+            address || 'Telangana, India',
+            Number(farmSizeAcres) || 5,
+            JSON.stringify(primaryCrops),
+          ]
+        );
+      } else if (role === 'BUYER') {
+        await conn.execute(
+          `INSERT INTO BuyerProfiles (id, userId, businessName, businessType, gstNumber, description, state, district, city, address)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            crypto.randomUUID(),
+            userId,
+            businessName || `${fullName} Enterprises`,
+            businessType,
+            gstNumber,
+            description,
+            state,
+            district || 'Hyderabad',
+            city,
+            address || 'Hyderabad, Telangana',
+          ]
+        );
+      } else if (role === 'DELIVERY_MANAGER') {
+        await conn.execute(
+          `INSERT INTO DeliveryProfiles (id, userId, vehicleType, vehicleNumber, serviceAreas)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            crypto.randomUUID(),
+            userId,
+            vehicleType,
+            vehicleNumber,
+            JSON.stringify([district || 'Hyderabad', 'Rangareddy']),
+          ]
+        );
+      }
     });
 
-    const token = signToken({ userId: user.id, email: user.email, role: user.role });
-    const { passwordHash: _pw, ...safeUser } = user;
-    res.status(201).json({ token, user: safeUser });
+    const user = await getUserWithProfile(userId);
+    const token = signToken({ userId, email: normalizedEmail, role: role as UserRole });
+    res.status(201).json({ token, user });
   } catch (err) {
     next(err);
   }
 });
 
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
-
 router.post('/login', async (req, res, next) => {
   try {
-    const { email, password } = loginSchema.parse(req.body);
-    const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
-      include: {
-        farmerProfile: true,
-        buyerProfile: true,
-        deliveryProfile: true,
-      },
-    });
+    const { email, password } = req.body;
+    if (!email || !password) throw new AppError('Email and password are required', 400);
 
-    if (!user) {
-      throw new AppError('Invalid email or password', 401);
+    const rows = await query<RowDataPacket[]>(
+      `SELECT id, email, passwordHash, role, status FROM Users WHERE email = ? LIMIT 1`,
+      [String(email).toLowerCase().trim()]
+    );
+    const found = rows[0];
+    if (!found) throw new AppError('Invalid email or password', 401);
+
+    const valid = await bcrypt.compare(String(password), found.passwordHash);
+    if (!valid) throw new AppError('Invalid email or password', 401);
+
+    if (found.status === 'SUSPENDED' || found.status === 'REJECTED') {
+      throw new AppError(`Your account is ${String(found.status).toLowerCase()}`, 403);
     }
 
-    const valid = await bcrypt.compare(password, user.passwordHash);
-    if (!valid) {
-      throw new AppError('Invalid email or password', 401);
-    }
-
-    if (user.status === 'SUSPENDED' || user.status === 'REJECTED') {
-      throw new AppError(`Your account is ${user.status.toLowerCase()}`, 403);
-    }
-
-    const token = signToken({ userId: user.id, email: user.email, role: user.role });
-    const { passwordHash: _pw, ...safeUser } = user;
-    res.json({ token, user: safeUser });
+    const user = await getUserWithProfile(found.id);
+    const token = signToken({ userId: found.id, email: found.email, role: found.role as UserRole });
+    res.json({ token, user });
   } catch (err) {
     next(err);
   }
@@ -146,17 +168,9 @@ router.post('/login', async (req, res, next) => {
 
 router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user!.userId },
-      include: {
-        farmerProfile: true,
-        buyerProfile: true,
-        deliveryProfile: true,
-      },
-    });
+    const user = await getUserWithProfile(req.user!.userId);
     if (!user) throw new AppError('User not found', 404);
-    const { passwordHash: _pw, ...safeUser } = user;
-    res.json({ user: safeUser });
+    res.json({ user });
   } catch (err) {
     next(err);
   }
@@ -164,57 +178,13 @@ router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
 
 router.patch('/me', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const { fullName, phone, language, farmerProfile, buyerProfile } = req.body;
-    const user = await prisma.user.update({
-      where: { id: req.user!.userId },
-      data: {
-        ...(fullName && { fullName }),
-        ...(phone && { phone }),
-        ...(language && { language }),
-      },
-    });
-
-    if (farmerProfile && req.user!.farmerProfileId) {
-      await prisma.farmerProfile.update({
-        where: { id: req.user!.farmerProfileId },
-        data: {
-          farmName: farmerProfile.farmName,
-          description: farmerProfile.description,
-          district: farmerProfile.district,
-          mandal: farmerProfile.mandal,
-          village: farmerProfile.village,
-          address: farmerProfile.address,
-          pincode: farmerProfile.pincode,
-          farmSizeAcres: farmerProfile.farmSizeAcres ? Number(farmerProfile.farmSizeAcres) : undefined,
-          primaryCrops: farmerProfile.primaryCrops,
-          upiId: farmerProfile.upiId,
-          verificationDocUrl: farmerProfile.verificationDocUrl,
-        },
-      });
-    }
-
-    if (buyerProfile && req.user!.buyerProfileId) {
-      await prisma.buyerProfile.update({
-        where: { id: req.user!.buyerProfileId },
-        data: {
-          businessName: buyerProfile.businessName,
-          businessType: buyerProfile.businessType,
-          gstNumber: buyerProfile.gstNumber,
-          description: buyerProfile.description,
-          district: buyerProfile.district,
-          city: buyerProfile.city,
-          address: buyerProfile.address,
-          pincode: buyerProfile.pincode,
-        },
-      });
-    }
-
-    const updated = await prisma.user.findUnique({
-      where: { id: user.id },
-      include: { farmerProfile: true, buyerProfile: true, deliveryProfile: true },
-    });
-    const { passwordHash: _pw, ...safeUser } = updated!;
-    res.json({ user: safeUser });
+    const { fullName, phone, language } = req.body;
+    await execute(
+      `UPDATE Users SET fullName = COALESCE(?, fullName), phone = COALESCE(?, phone), language = COALESCE(?, language) WHERE id = ?`,
+      [fullName || null, phone || null, language || null, req.user!.userId]
+    );
+    const user = await getUserWithProfile(req.user!.userId);
+    res.json({ user });
   } catch (err) {
     next(err);
   }

@@ -1,282 +1,318 @@
 import { Router } from 'express';
-import { z } from 'zod';
-import { Prisma, ProductStatus, QualityGrade, PriceUnit, UserRole } from '@prisma/client';
-import { prisma } from '../config/prisma';
+import crypto from 'crypto';
+import { RowDataPacket } from 'mysql2/promise';
+import { query, execute, withTransaction, parseJson } from '../config/db';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
-import { upload, resolveUploadedUrl } from '../middleware/upload';
 
 const router = Router();
+
+function formatProductRow(r: RowDataPacket) {
+  return {
+    id: r.id,
+    farmerId: r.farmerId,
+    categoryId: r.categoryId,
+    name: r.name,
+    description: r.description,
+    pricePerUnit: Number(r.pricePerUnit),
+    unit: r.unit,
+    availableQty: Number(r.availableQty),
+    minOrderQty: Number(r.minOrderQty),
+    qualityGrade: r.qualityGrade,
+    harvestDate: r.harvestDate,
+    availabilityDate: r.availabilityDate,
+    seasonMonths: parseJson<number[]>(r.seasonMonths, []),
+    state: r.state,
+    district: r.district,
+    location: r.location,
+    status: r.status,
+    isOrganic: Boolean(r.isOrganic),
+    createdAt: r.createdAt,
+    category: { id: r.categoryId, name: r.categoryName, slug: r.categorySlug },
+    images: r.primaryImage ? [{ id: 'primary', url: r.primaryImage, isPrimary: true }] : [],
+    farmer: {
+      id: r.farmerId,
+      farmName: r.farmName,
+      district: r.farmerDistrict || r.district,
+      verificationStatus: r.verificationStatus,
+      ratingAvg: Number(r.ratingAvg || 0),
+      user: { fullName: r.farmerFullName },
+    },
+  };
+}
 
 // Public: Search & Filter Products
 router.get('/', async (req, res, next) => {
   try {
-    const {
-      search,
-      category,
-      district,
-      minPrice,
-      maxPrice,
-      minQty,
-      grade,
-      organic,
-      seasonMonth,
-      farmerId,
-      status = 'ACTIVE',
-      sort = 'newest',
-    } = req.query;
+    const { search, category, district, minPrice, maxPrice, minQty, grade, organic, seasonMonth, farmerId, status = 'ACTIVE', sort = 'newest' } = req.query;
 
-    const where: Prisma.ProductWhereInput = {};
+    let sql = `
+      SELECT p.*, c.name AS categoryName, c.slug AS categorySlug,
+             fp.farmName, fp.district AS farmerDistrict, fp.verificationStatus, fp.ratingAvg,
+             u.fullName AS farmerFullName,
+             (SELECT url FROM ProductImages pi WHERE pi.productId = p.id ORDER BY pi.isPrimary DESC LIMIT 1) AS primaryImage
+      FROM Products p
+      JOIN Categories c ON c.id = p.categoryId
+      JOIN FarmerProfiles fp ON fp.id = p.farmerId
+      JOIN Users u ON u.id = fp.userId
+      WHERE 1=1`;
+    const params: unknown[] = [];
+
     if (status && status !== 'ALL') {
-      where.status = status as ProductStatus;
+      sql += ` AND p.status = ?`;
+      params.push(String(status));
     }
-    if (farmerId) where.farmerId = String(farmerId);
-    if (district && district !== 'ALL') where.district = String(district);
-    if (grade && grade !== 'ALL') where.qualityGrade = grade as QualityGrade;
-    if (organic === 'true') where.isOrganic = true;
-
+    if (farmerId) {
+      sql += ` AND p.farmerId = ?`;
+      params.push(String(farmerId));
+    }
+    if (district && district !== 'ALL') {
+      sql += ` AND p.district = ?`;
+      params.push(String(district));
+    }
+    if (grade && grade !== 'ALL') {
+      sql += ` AND p.qualityGrade = ?`;
+      params.push(String(grade));
+    }
+    if (organic === 'true') {
+      sql += ` AND p.isOrganic = TRUE`;
+    }
     if (category && category !== 'ALL') {
-      where.category = {
-        OR: [{ id: String(category) }, { slug: String(category) }],
-      };
+      sql += ` AND (c.id = ? OR c.slug = ?)`;
+      params.push(String(category), String(category));
     }
-
-    if (minPrice || maxPrice) {
-      where.pricePerUnit = {
-        ...(minPrice ? { gte: Number(minPrice) } : {}),
-        ...(maxPrice ? { lte: Number(maxPrice) } : {}),
-      };
+    if (minPrice) {
+      sql += ` AND p.pricePerUnit >= ?`;
+      params.push(Number(minPrice));
     }
-
+    if (maxPrice) {
+      sql += ` AND p.pricePerUnit <= ?`;
+      params.push(Number(maxPrice));
+    }
     if (minQty) {
-      where.availableQty = { gte: Number(minQty) };
+      sql += ` AND p.availableQty >= ?`;
+      params.push(Number(minQty));
     }
-
     if (seasonMonth) {
-      where.seasonMonths = { has: Number(seasonMonth) };
+      sql += ` AND JSON_CONTAINS(p.seasonMonths, CAST(? AS JSON))`;
+      params.push(Number(seasonMonth));
     }
-
     if (search) {
-      where.OR = [
-        { name: { contains: String(search), mode: 'insensitive' } },
-        { description: { contains: String(search), mode: 'insensitive' } },
-        { location: { contains: String(search), mode: 'insensitive' } },
-      ];
+      sql += ` AND (p.name LIKE ? OR p.description LIKE ? OR p.location LIKE ?)`;
+      const term = `%${String(search)}%`;
+      params.push(term, term, term);
     }
 
-    let orderBy: Prisma.ProductOrderByWithRelationInput = { createdAt: 'desc' };
-    if (sort === 'price_asc') orderBy = { pricePerUnit: 'asc' };
-    else if (sort === 'price_desc') orderBy = { pricePerUnit: 'desc' };
-    else if (sort === 'qty_desc') orderBy = { availableQty: 'desc' };
+    if (sort === 'price_asc') sql += ` ORDER BY p.pricePerUnit ASC`;
+    else if (sort === 'price_desc') sql += ` ORDER BY p.pricePerUnit DESC`;
+    else if (sort === 'qty_desc') sql += ` ORDER BY p.availableQty DESC`;
+    else sql += ` ORDER BY p.createdAt DESC`;
 
-    const products = await prisma.product.findMany({
-      where,
-      include: {
-        category: true,
-        images: true,
-        farmer: {
-          include: {
-            user: { select: { fullName: true } },
-          },
-        },
-        batches: { orderBy: { harvestDate: 'desc' }, take: 1 },
-      },
-      orderBy,
-    });
-
-    res.json({ products });
+    const rows = await query<RowDataPacket[]>(sql, params);
+    res.json({ products: rows.map(formatProductRow) });
   } catch (err) {
     next(err);
   }
 });
 
-// Farmer's own products
-router.get('/my/listings', authenticate, authorize(UserRole.FARMER), async (req: AuthRequest, res, next) => {
+// Farmer's own listings
+router.get('/my/listings', authenticate, authorize('FARMER'), async (req: AuthRequest, res, next) => {
   try {
-    const products = await prisma.product.findMany({
-      where: { farmerId: req.user!.farmerProfileId! },
-      include: { category: true, images: true, batches: true, _count: { select: { offers: true, orderItems: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json({ products });
+    const rows = await query<RowDataPacket[]>(
+      `SELECT p.*, c.name AS categoryName, c.slug AS categorySlug,
+              fp.farmName, fp.district AS farmerDistrict, fp.verificationStatus, fp.ratingAvg,
+              u.fullName AS farmerFullName,
+              (SELECT url FROM ProductImages pi WHERE pi.productId = p.id ORDER BY pi.isPrimary DESC LIMIT 1) AS primaryImage
+       FROM Products p
+       JOIN Categories c ON c.id = p.categoryId
+       JOIN FarmerProfiles fp ON fp.id = p.farmerId
+       JOIN Users u ON u.id = fp.userId
+       WHERE p.farmerId = ?
+       ORDER BY p.createdAt DESC`,
+      [req.user!.farmerProfileId!]
+    );
+    res.json({ products: rows.map(formatProductRow) });
   } catch (err) {
     next(err);
   }
 });
 
-// Upload product image
-router.post('/upload-image', authenticate, authorize(UserRole.FARMER, UserRole.ADMIN), upload.single('image'), async (req, res, next) => {
-  try {
-    if (!req.file) throw new AppError('No image file provided', 400);
-    const url = await resolveUploadedUrl(req.file);
-    res.json({ url });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Public: Product Details + Price Comparison from other farmers
+// Product Details + Price Comparison + Batches + Group Buys
 router.get('/:id', async (req, res, next) => {
   try {
-    const product = await prisma.product.findUnique({
-      where: { id: req.params.id },
-      include: {
-        category: true,
-        images: true,
-        batches: { orderBy: { harvestDate: 'desc' } },
-        farmer: { include: { user: { select: { id: true, fullName: true, phone: true } } } },
-        reviews: {
-          include: { reviewer: { select: { fullName: true } } },
-          orderBy: { createdAt: 'desc' },
-        },
-        groupBuys: { where: { status: 'OPEN' }, include: { participants: true } },
-      },
-    });
-    if (!product) throw new AppError('Product not found', 404);
+    const rows = await query<RowDataPacket[]>(
+      `SELECT p.*, c.name AS categoryName, c.slug AS categorySlug,
+              fp.farmName, fp.district AS farmerDistrict, fp.verificationStatus, fp.ratingAvg, fp.userId AS farmerUserId,
+              u.fullName AS farmerFullName, u.phone AS farmerPhone
+       FROM Products p
+       JOIN Categories c ON c.id = p.categoryId
+       JOIN FarmerProfiles fp ON fp.id = p.farmerId
+       JOIN Users u ON u.id = fp.userId
+       WHERE p.id = ? LIMIT 1`,
+      [req.params.id]
+    );
+    const r = rows[0];
+    if (!r) throw new AppError('Product not found', 404);
 
-    // Find competing listings in the same category for price comparison
-    const keyword = product.name.split(' ')[0];
-    const comparisons = await prisma.product.findMany({
-      where: {
-        id: { not: product.id },
-        status: 'ACTIVE',
-        OR: [
-          { categoryId: product.categoryId },
-          { name: { contains: keyword, mode: 'insensitive' } },
-        ],
-      },
-      include: {
-        farmer: { select: { id: true, farmName: true, district: true, verificationStatus: true, ratingAvg: true } },
-        images: { take: 1 },
-      },
-      take: 4,
-      orderBy: { pricePerUnit: 'asc' },
-    });
+    const [images, batches, reviews, groupBuys, compRows] = await Promise.all([
+      query<RowDataPacket[]>(`SELECT * FROM ProductImages WHERE productId = ? ORDER BY isPrimary DESC`, [r.id]),
+      query<RowDataPacket[]>(`SELECT * FROM ProductBatches WHERE productId = ? ORDER BY harvestDate DESC`, [r.id]),
+      query<RowDataPacket[]>(
+        `SELECT rv.*, u.fullName AS reviewerName FROM Reviews rv JOIN Users u ON u.id = rv.reviewerId WHERE rv.productId = ? ORDER BY rv.createdAt DESC`,
+        [r.id]
+      ),
+      query<RowDataPacket[]>(`SELECT * FROM GroupBuyPools WHERE productId = ? AND status = 'OPEN'`, [r.id]),
+      query<RowDataPacket[]>(
+        `SELECT p.*, c.name AS categoryName, c.slug AS categorySlug,
+                fp.farmName, fp.district AS farmerDistrict, fp.verificationStatus, fp.ratingAvg, u.fullName AS farmerFullName,
+                (SELECT url FROM ProductImages pi WHERE pi.productId = p.id ORDER BY pi.isPrimary DESC LIMIT 1) AS primaryImage
+         FROM Products p
+         JOIN Categories c ON c.id = p.categoryId
+         JOIN FarmerProfiles fp ON fp.id = p.farmerId
+         JOIN Users u ON u.id = fp.userId
+         WHERE p.id <> ? AND p.status = 'ACTIVE' AND (p.categoryId = ? OR p.name LIKE ?)
+         ORDER BY p.pricePerUnit ASC LIMIT 4`,
+        [r.id, r.categoryId, `%${String(r.name).split(' ')[0]}%`]
+      ),
+    ]);
 
-    res.json({ product, comparisons });
+    const product = {
+      ...formatProductRow({ ...r, primaryImage: images[0]?.url }),
+      images,
+      batches,
+      reviews: reviews.map((rv) => ({ ...rv, reviewer: { fullName: rv.reviewerName } })),
+      groupBuys,
+    };
+
+    res.json({ product, comparisons: compRows.map(formatProductRow) });
   } catch (err) {
     next(err);
   }
-});
-
-const productSchema = z.object({
-  categoryId: z.string().min(1),
-  name: z.string().min(2),
-  description: z.string().min(5),
-  pricePerUnit: z.number().positive(),
-  unit: z.nativeEnum(PriceUnit).default(PriceUnit.KG),
-  availableQty: z.number().nonnegative(),
-  minOrderQty: z.number().positive().default(10),
-  qualityGrade: z.nativeEnum(QualityGrade).default(QualityGrade.A),
-  harvestDate: z.string(),
-  availabilityDate: z.string().optional(),
-  seasonMonths: z.array(z.number().int().min(1).max(12)).optional(),
-  district: z.string().min(2),
-  location: z.string().min(2),
-  isOrganic: z.boolean().optional(),
-  imageUrls: z.array(z.string()).optional(),
-  batchCode: z.string().optional(),
 });
 
 // Farmer: Create Product
-router.post('/', authenticate, authorize(UserRole.FARMER), async (req: AuthRequest, res, next) => {
+router.post('/', authenticate, authorize('FARMER'), async (req: AuthRequest, res, next) => {
   try {
-    const data = productSchema.parse({
-      ...req.body,
-      pricePerUnit: Number(req.body.pricePerUnit),
-      availableQty: Number(req.body.availableQty),
-      minOrderQty: Number(req.body.minOrderQty || 10),
-    });
+    const {
+      categoryId,
+      name,
+      description,
+      pricePerUnit,
+      unit = 'KG',
+      availableQty,
+      minOrderQty = 10,
+      qualityGrade = 'A',
+      harvestDate,
+      availabilityDate,
+      seasonMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      district,
+      location,
+      isOrganic = false,
+      imageUrls,
+      batchCode,
+    } = req.body;
+
+    if (!categoryId || !name || !description || Number(pricePerUnit) <= 0 || Number(availableQty) < 0 || !harvestDate || !district) {
+      throw new AppError('Please fill all required product fields', 400);
+    }
 
     const farmerId = req.user!.farmerProfileId!;
-    const batchCode = data.batchCode || `KK-${Date.now().toString().slice(-6)}`;
-    const images = (data.imageUrls && data.imageUrls.length > 0)
-      ? data.imageUrls
+    const productId = crypto.randomUUID();
+    const resolvedBatchCode = batchCode || `KK-${Date.now().toString().slice(-6)}`;
+    const imgs = Array.isArray(imageUrls) && imageUrls.length > 0
+      ? imageUrls
       : ['https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80'];
 
-    const product = await prisma.product.create({
-      data: {
-        farmerId,
-        categoryId: data.categoryId,
-        name: data.name,
-        description: data.description,
-        pricePerUnit: data.pricePerUnit,
-        unit: data.unit,
-        availableQty: data.availableQty,
-        minOrderQty: data.minOrderQty,
-        qualityGrade: data.qualityGrade,
-        harvestDate: new Date(data.harvestDate),
-        availabilityDate: data.availabilityDate ? new Date(data.availabilityDate) : new Date(),
-        seasonMonths: data.seasonMonths || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        district: data.district,
-        location: data.location,
-        isOrganic: Boolean(data.isOrganic),
-        images: {
-          create: images.map((url, idx) => ({ url, isPrimary: idx === 0 })),
-        },
-        batches: {
-          create: [
-            {
-              farmerId,
-              batchCode,
-              harvestDate: new Date(data.harvestDate),
-              quantity: data.availableQty,
-              unit: data.unit,
-              qualityGrade: data.qualityGrade,
-            },
-          ],
-        },
-      },
-      include: { category: true, images: true, batches: true },
+    await withTransaction(async (conn) => {
+      await conn.execute(
+        `INSERT INTO Products (id, farmerId, categoryId, name, description, pricePerUnit, unit, availableQty, minOrderQty, qualityGrade, harvestDate, availabilityDate, seasonMonths, district, location, isOrganic)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          productId,
+          farmerId,
+          categoryId,
+          name,
+          description,
+          Number(pricePerUnit),
+          unit,
+          Number(availableQty),
+          Number(minOrderQty),
+          qualityGrade,
+          new Date(harvestDate),
+          availabilityDate ? new Date(availabilityDate) : new Date(),
+          JSON.stringify(seasonMonths),
+          district,
+          location || district,
+          Boolean(isOrganic),
+        ]
+      );
+
+      for (let i = 0; i < imgs.length; i++) {
+        await conn.execute(
+          `INSERT INTO ProductImages (id, productId, url, isPrimary) VALUES (?, ?, ?, ?)`,
+          [crypto.randomUUID(), productId, imgs[i], i === 0]
+        );
+      }
+
+      await conn.execute(
+        `INSERT INTO ProductBatches (id, productId, farmerId, batchCode, harvestDate, quantity, unit, qualityGrade)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [crypto.randomUUID(), productId, farmerId, resolvedBatchCode, new Date(harvestDate), Number(availableQty), unit, qualityGrade]
+      );
     });
 
-    res.status(201).json({ product });
+    res.status(201).json({ product: { id: productId, name } });
   } catch (err) {
     next(err);
   }
 });
 
-// Farmer: Update Product (price, stock, status, details)
-router.patch('/:id', authenticate, authorize(UserRole.FARMER, UserRole.ADMIN), async (req: AuthRequest, res, next) => {
+// Farmer / Admin: Update Product
+router.patch('/:id', authenticate, authorize('FARMER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
-    const existing = await prisma.product.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw new AppError('Product not found', 404);
-    if (req.user!.role === UserRole.FARMER && existing.farmerId !== req.user!.farmerProfileId) {
+    const existing = await query<RowDataPacket[]>(`SELECT * FROM Products WHERE id = ? LIMIT 1`, [req.params.id]);
+    if (!existing[0]) throw new AppError('Product not found', 404);
+    if (req.user!.role === 'FARMER' && existing[0].farmerId !== req.user!.farmerProfileId) {
       throw new AppError('You can only edit your own products', 403);
     }
 
-    const { name, description, pricePerUnit, availableQty, minOrderQty, status, qualityGrade, isOrganic } = req.body;
-    const updated = await prisma.product.update({
-      where: { id: req.params.id },
-      data: {
-        ...(name !== undefined && { name }),
-        ...(description !== undefined && { description }),
-        ...(pricePerUnit !== undefined && { pricePerUnit: Number(pricePerUnit) }),
-        ...(availableQty !== undefined && { availableQty: Number(availableQty) }),
-        ...(minOrderQty !== undefined && { minOrderQty: Number(minOrderQty) }),
-        ...(status !== undefined && { status }),
-        ...(qualityGrade !== undefined && { qualityGrade }),
-        ...(isOrganic !== undefined && { isOrganic: Boolean(isOrganic) }),
-      },
-      include: { category: true, images: true, batches: true },
-    });
-
-    res.json({ product: updated });
+    const { name, description, pricePerUnit, availableQty, minOrderQty, status, qualityGrade } = req.body;
+    await execute(
+      `UPDATE Products SET
+         name = COALESCE(?, name),
+         description = COALESCE(?, description),
+         pricePerUnit = COALESCE(?, pricePerUnit),
+         availableQty = COALESCE(?, availableQty),
+         minOrderQty = COALESCE(?, minOrderQty),
+         status = COALESCE(?, status),
+         qualityGrade = COALESCE(?, qualityGrade)
+       WHERE id = ?`,
+      [
+        name ?? null,
+        description ?? null,
+        pricePerUnit !== undefined ? Number(pricePerUnit) : null,
+        availableQty !== undefined ? Number(availableQty) : null,
+        minOrderQty !== undefined ? Number(minOrderQty) : null,
+        status ?? null,
+        qualityGrade ?? null,
+        req.params.id,
+      ]
+    );
+    res.json({ message: 'Product updated' });
   } catch (err) {
     next(err);
   }
 });
 
-// Farmer: Delete Product
-router.delete('/:id', authenticate, authorize(UserRole.FARMER, UserRole.ADMIN), async (req: AuthRequest, res, next) => {
+// Farmer / Admin: Delete Product
+router.delete('/:id', authenticate, authorize('FARMER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
-    const existing = await prisma.product.findUnique({ where: { id: req.params.id } });
-    if (!existing) throw new AppError('Product not found', 404);
-    if (req.user!.role === UserRole.FARMER && existing.farmerId !== req.user!.farmerProfileId) {
+    const existing = await query<RowDataPacket[]>(`SELECT farmerId FROM Products WHERE id = ? LIMIT 1`, [req.params.id]);
+    if (!existing[0]) throw new AppError('Product not found', 404);
+    if (req.user!.role === 'FARMER' && existing[0].farmerId !== req.user!.farmerProfileId) {
       throw new AppError('You can only delete your own products', 403);
     }
-
-    await prisma.product.delete({ where: { id: req.params.id } });
+    await execute(`DELETE FROM Products WHERE id = ?`, [req.params.id]);
     res.json({ message: 'Product deleted' });
   } catch (err) {
     next(err);

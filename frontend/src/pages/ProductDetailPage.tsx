@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate } from '../router/Router';
 import {
   MapPin,
   ShieldCheck,
@@ -197,8 +197,8 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             <div className="mt-6 border-t border-slate-100 pt-5">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="w-28">
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+                <div className="w-full sm:w-28">
                   <label className="mb-1 block text-[11px] font-semibold text-slate-500">Qty ({product.unit})</label>
                   <input
                     type="number"
@@ -206,27 +206,29 @@ export const ProductDetailPage: React.FC = () => {
                     max={product.availableQty}
                     value={qty}
                     onChange={(e) => setQty(Number(e.target.value))}
-                    className="input py-2"
+                    className="input min-h-[44px] py-2"
                   />
                 </div>
-                <button onClick={handleAddToCart} className="btn-primary mt-5 flex-1">
+                <button onClick={handleAddToCart} className="btn-primary min-h-[44px] flex-1">
                   <ShoppingCart className="h-4 w-4" />
                   Add to Cart (₹{(qty * product.pricePerUnit).toLocaleString('en-IN')})
                 </button>
-                <button
-                  onClick={() => (user ? setOfferOpen(true) : navigate('/login'))}
-                  className="btn-harvest mt-5"
-                >
-                  <Handshake className="h-4 w-4" />
-                  Negotiate Price
-                </button>
-                <button
-                  onClick={handleWishlist}
-                  className="btn-secondary mt-5 px-3"
-                  title="Save to Wishlist"
-                >
-                  <Heart className="h-4 w-4" />
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => (user ? setOfferOpen(true) : navigate('/login'))}
+                    className="btn-harvest min-h-[44px] flex-1 sm:flex-none"
+                  >
+                    <Handshake className="h-4 w-4" />
+                    Negotiate Price
+                  </button>
+                  <button
+                    onClick={handleWishlist}
+                    className="btn-secondary min-h-[44px] px-3.5"
+                    title="Save to Wishlist"
+                  >
+                    <Heart className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>

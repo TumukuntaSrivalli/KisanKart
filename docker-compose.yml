@@ -1,22 +1,21 @@
 version: '3.9'
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: kisankart-postgres
+  mysql:
+    image: mysql:8.0
+    container_name: kisankart-mysql
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: kisankart
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: kisankart
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mysqldata:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   backend:
     build: ./backend
@@ -25,11 +24,15 @@ services:
       - "5000:5000"
     environment:
       PORT: 5000
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/kisankart?schema=public
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: kisankart
       JWT_SECRET: kisankart-docker-jwt-secret
       CLIENT_URL: http://localhost:5173
     depends_on:
-      postgres:
+      mysql:
         condition: service_healthy
 
   frontend:
@@ -44,4 +47,4 @@ services:
       - backend
 
 volumes:
-  pgdata:
+  mysqldata:

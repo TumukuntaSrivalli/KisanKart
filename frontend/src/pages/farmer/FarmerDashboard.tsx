@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route } from '../../router/Router';
 import {
   LayoutDashboard,
   Package,
@@ -144,7 +144,7 @@ export const FarmerDashboard: React.FC = () => {
         </div>
       )}
 
-      <Routes>
+      <Routes basePath="/farmer">
         <Route
           index
           element={
@@ -194,9 +194,27 @@ export const FarmerDashboard: React.FC = () => {
         <Route
           path="products"
           element={
-            <div className="card p-6">
+            <div className="card p-4 sm:p-6">
               <h2 className="font-display text-xl font-bold text-slate-900">My Product Listings & Inventory</h2>
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-4 space-y-3 md:hidden">
+                {products.map((p) => (
+                  <div key={p.id} className="rounded-xl border border-slate-200 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-display font-bold text-slate-900">{p.name}</p>
+                        <p className="text-xs text-slate-500">₹{p.pricePerUnit}/{p.unit} • Stock: {p.availableQty} {p.unit}</p>
+                      </div>
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${p.status === 'ACTIVE' ? 'bg-forest-100 text-forest-700' : 'bg-slate-100 text-slate-600'}`}>
+                        {p.status}
+                      </span>
+                    </div>
+                    <button onClick={() => toggleProductStatus(p)} className="btn-secondary mt-3 w-full py-2 text-xs">
+                      {p.status === 'ACTIVE' ? 'Pause Listing' : 'Activate Listing'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                     <tr>

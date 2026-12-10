@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from '../router/Router';
 import { Navbar } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { TELANGANA_DISTRICTS } from '../types';
