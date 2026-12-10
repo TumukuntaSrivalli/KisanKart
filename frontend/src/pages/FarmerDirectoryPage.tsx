@@ -1,0 +1,108 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { MapPin, ShieldCheck, Star, Search } from 'lucide-react';
+import { Navbar } from '../components/Navbar';
+import { Footer } from '../components/Footer';
+import { api } from '../api/client';
+import { FarmerProfile, TELANGANA_DISTRICTS } from '../types';
+
+export const FarmerDirectoryPage: React.FC = () => {
+  const [farmers, setFarmers] = useState<FarmerProfile[]>([]);
+  const [district, setDistrict] = useState('ALL');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const loadFarmers = async () => {
+    const params: Record<string, string> = {};
+    if (district !== 'ALL') params.district = district;
+    if (verifiedOnly) params.verified = 'true';
+    if (search) params.search = search;
+    const { data } = await api.get('/farmers', { params });
+    setFarmers(data.farmers || []);
+  };
+
+  useEffect(() => {
+    loadFarmers();
+  }, [district, verifiedOnly]);
+
+  return (
+    <div className="min-h-screen bg-cream-100">
+      <Navbar />
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <h1 className="font-display text-3xl font-extrabold text-slate-900">Telangana Farmer Directory</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Connect directly with verified farms and Farmer Producer Organizations (FPOs).
+        </p>
+
+        <div className="card mt-6 flex flex-wrap items-center gap-3 p-4">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && loadFarmers()}
+              placeholder="Search farm name or farmer..."
+              className="input pl-9"
+            />
+          </div>
+          <select value={district} onChange={(e) => setDistrict(e.target.value)} className="input w-48">
+            <option value="ALL">All Districts</option>
+            {TELANGANA_DISTRICTS.map((d) => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={verifiedOnly}
+              onChange={(e) => setVerifiedOnly(e.target.checked)}
+              className="h-4 w-4 rounded text-forest-600"
+            />
+            Verified Only
+          </label>
+          <button onClick={loadFarmers} className="btn-primary">Filter</button>
+        </div>
+
+        <div className="mt-8 grid gap-6 md:grid-cols-3">
+          {farmers.map((f) => (
+            <Link key={f.id} to={`/farmers/${f.id}`} className="card p-6 transition hover:shadow-md">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-lg font-bold text-slate-900">{f.farmName}</h3>
+                  <p className="text-sm text-slate-600">{f.user?.fullName}</p>
+                </div>
+                {f.verificationStatus === 'VERIFIED' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-forest-100 px-2.5 py-1 text-xs font-semibold text-forest-700">
+                    <ShieldCheck className="h-3.5 w-3.5" /> Verified
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                    Pending
+                  </span>
+                )}
+              </div>
+              <p className="mt-3 line-clamp-2 text-sm text-slate-600">{f.description}</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {f.primaryCrops?.map((crop) => (
+                  <span key={crop} className="rounded-lg bg-cream-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                    {crop}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                <span className="flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-forest-600" /> {f.district}
+                </span>
+                <span className="flex items-center gap-1 font-semibold text-harvest-600">
+                  <Star className="h-3.5 w-3.5 fill-harvest-400" /> {f.ratingAvg.toFixed(1)} ({f.ratingCount})
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+      <Footer />
+    </div>
+  );
+};
