@@ -12,6 +12,7 @@ export const MarketplacePage: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(searchParams.get('category') || 'ALL');
@@ -24,6 +25,7 @@ export const MarketplacePage: React.FC = () => {
 
   const fetchProducts = async () => {
     setLoading(true);
+    setError('');
     try {
       const params: Record<string, string> = { sort };
       if (search) params.search = search;
@@ -36,6 +38,9 @@ export const MarketplacePage: React.FC = () => {
 
       const { data } = await api.get('/products', { params });
       setProducts(data.products || []);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Unable to load products. Please check backend & MySQL connection.');
+      setProducts([]);
     } finally {
       setLoading(false);
     }
@@ -179,6 +184,11 @@ export const MarketplacePage: React.FC = () => {
         </div>
 
         {/* Results */}
+        {error && (
+          <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            {error}
+          </div>
+        )}
         {loading ? (
           <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[...Array(4)].map((_, i) => (

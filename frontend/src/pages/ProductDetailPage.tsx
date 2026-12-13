@@ -45,6 +45,8 @@ export const ProductDetailPage: React.FC = () => {
       setQty(data.product.minOrderQty || 25);
       setOfferPrice(String(Math.max(1, Math.round(data.product.pricePerUnit * 0.9))));
       setOfferQty(String(data.product.minOrderQty * 2));
+    } catch {
+      setProduct(null);
     } finally {
       setLoading(false);
     }

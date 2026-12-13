@@ -41,3 +41,4 @@ npm run dev
 | Farmer | lakshmi.farmer@kisankart.in | Password@123 |
 | Buyer | buyer@freshmart.in | Password@123 |
 | Delivery Manager | delivery@kisankart.in | Password@123 |
+

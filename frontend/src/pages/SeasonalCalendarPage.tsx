@@ -13,7 +13,10 @@ export const SeasonalCalendarPage: React.FC = () => {
   const [products, setProducts] = useState<Product[]>([]);
 
   useEffect(() => {
-    api.get('/products', { params: { seasonMonth: selectedMonth } }).then((r) => setProducts(r.data.products || []));
+    api
+      .get('/products', { params: { seasonMonth: selectedMonth } })
+      .then((r) => setProducts(r.data.products || []))
+      .catch(() => setProducts([]));
   }, [selectedMonth]);
 
   return (

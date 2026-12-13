@@ -13,12 +13,16 @@ export const FarmerDirectoryPage: React.FC = () => {
   const [search, setSearch] = useState('');
 
   const loadFarmers = async () => {
-    const params: Record<string, string> = {};
-    if (district !== 'ALL') params.district = district;
-    if (verifiedOnly) params.verified = 'true';
-    if (search) params.search = search;
-    const { data } = await api.get('/farmers', { params });
-    setFarmers(data.farmers || []);
+    try {
+      const params: Record<string, string> = {};
+      if (district !== 'ALL') params.district = district;
+      if (verifiedOnly) params.verified = 'true';
+      if (search) params.search = search;
+      const { data } = await api.get('/farmers', { params });
+      setFarmers(data.farmers || []);
+    } catch {
+      setFarmers([]);
+    }
   };
 
   useEffect(() => {
