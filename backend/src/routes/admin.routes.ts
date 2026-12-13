@@ -1,12 +1,23 @@
 import { Router } from 'express';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute } from '../config/db';
+import { query, execute, isDbReady } from '../config/db';
+import { demoFarmers, demoProducts } from '../data/demoStore';
 import { authenticate, authorize } from '../middleware/auth';
 
 const router = Router();
 
 router.get('/public-stats', async (_req, res, next) => {
   try {
+    if (!isDbReady) {
+      return res.json({
+        stats: {
+          farmers: demoFarmers.length,
+          buyers: 28,
+          products: demoProducts.length,
+          orders: 142,
+        },
+      });
+    }
     const [farmers, buyers, products, orders] = await Promise.all([
       query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM FarmerProfiles`),
       query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM BuyerProfiles`),

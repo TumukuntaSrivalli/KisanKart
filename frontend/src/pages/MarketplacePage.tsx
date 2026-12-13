@@ -99,6 +99,33 @@ export const MarketplacePage: React.FC = () => {
           </form>
         </div>
 
+        {/* Quick Category Chips */}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button
+            onClick={() => setCategory('ALL')}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              category === 'ALL'
+                ? 'bg-forest-600 text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-forest-50'
+            }`}
+          >
+            All Produce
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setCategory(c.slug)}
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                category === c.slug
+                  ? 'bg-forest-600 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-forest-50'
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+
         {/* Filters Bar */}
         <div className="card mt-6 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
           <div>

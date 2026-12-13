@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, parseJson } from '../config/db';
+import { query, execute, parseJson, isDbReady } from '../config/db';
+import { demoFarmers, demoProducts } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -10,6 +11,21 @@ const router = Router();
 router.get('/', async (req, res, next) => {
   try {
     const { district, verified, search } = req.query;
+    if (!isDbReady) {
+      let list = [...demoFarmers];
+      if (district && district !== 'ALL') list = list.filter((f) => f.district === String(district));
+      if (verified === 'true') list = list.filter((f) => f.verificationStatus === 'VERIFIED');
+      if (search) {
+        const q = String(search).toLowerCase();
+        list = list.filter(
+          (f) =>
+            f.farmName.toLowerCase().includes(q) ||
+            f.district.toLowerCase().includes(q) ||
+            f.user.fullName.toLowerCase().includes(q)
+        );
+      }
+      return res.json({ farmers: list });
+    }
     let sql = `
       SELECT fp.*, u.fullName, u.phone, u.avatarUrl, u.createdAt AS userCreatedAt,
              (SELECT COUNT(*) FROM Products p WHERE p.farmerId = fp.id) AS productsCount,
@@ -117,6 +133,12 @@ router.post('/verification', authenticate, authorize('FARMER'), async (req: Auth
 // Public single farmer profile
 router.get('/:id', async (req, res, next) => {
   try {
+    if (!isDbReady) {
+      const f = demoFarmers.find((item) => item.id === req.params.id);
+      if (!f) throw new AppError('Farmer not found', 404);
+      const prods = demoProducts.filter((p) => p.farmerId === f.id);
+      return res.json({ farmer: { ...f, products: prods, reviews: [] } });
+    }
     const farmers = await query<RowDataPacket[]>(
       `SELECT fp.*, u.fullName, u.phone, u.avatarUrl FROM FarmerProfiles fp JOIN Users u ON u.id = fp.userId WHERE fp.id = ? LIMIT 1`,
       [req.params.id]

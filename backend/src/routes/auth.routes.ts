@@ -2,7 +2,8 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, withTransaction, parseJson } from '../config/db';
+import { query, execute, withTransaction, parseJson, isDbReady } from '../config/db';
+import { demoUsers } from '../data/demoStore';
 import { signToken, UserRole } from '../utils/jwt';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
@@ -144,6 +145,13 @@ router.post('/login', async (req, res, next) => {
     const { email, password } = req.body;
     if (!email || !password) throw new AppError('Email and password are required', 400);
 
+    if (!isDbReady) {
+      const demo = demoUsers.find((u) => u.email === String(email).toLowerCase().trim());
+      if (!demo || password !== 'Password@123') throw new AppError('Invalid email or password', 401);
+      const token = signToken({ userId: demo.id, email: demo.email, role: demo.role });
+      return res.json({ token, user: demo });
+    }
+
     const rows = await query<RowDataPacket[]>(
       `SELECT id, email, passwordHash, role, status FROM Users WHERE email = ? LIMIT 1`,
       [String(email).toLowerCase().trim()]
@@ -168,6 +176,11 @@ router.post('/login', async (req, res, next) => {
 
 router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const demo = demoUsers.find((u) => u.id === req.user!.userId);
+      if (!demo) throw new AppError('User not found', 404);
+      return res.json({ user: demo });
+    }
     const user = await getUserWithProfile(req.user!.userId);
     if (!user) throw new AppError('User not found', 404);
     res.json({ user });

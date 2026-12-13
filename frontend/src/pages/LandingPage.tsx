@@ -6,12 +6,14 @@ import {
   Handshake,
   ShieldCheck,
   Truck,
-  TrendingUp,
   Sprout,
   Building2,
   MapPin,
   Star,
   ChevronDown,
+  Calculator,
+  Sparkles,
+  Leaf,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
@@ -20,6 +22,14 @@ import { api } from '../api/client';
 import { Category, FarmerProfile, Product } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 
+const CALCULATOR_CROPS = [
+  { name: 'Desi Hybrid Tomatoes', directPrice: 25, mandiPrice: 31, farmerBonusPct: 18, slug: 'vegetables' },
+  { name: 'Tandur Red Gram (Toor Dal)', directPrice: 138, mandiPrice: 162, farmerBonusPct: 15, slug: 'pulses' },
+  { name: 'Aged Sona Masoori Rice', directPrice: 54, mandiPrice: 64, farmerBonusPct: 14, slug: 'grains' },
+  { name: 'Salem Turmeric Fingers', directPrice: 165, mandiPrice: 195, farmerBonusPct: 20, slug: 'spices' },
+  { name: 'Banganapalli Mangoes', directPrice: 85, mandiPrice: 105, farmerBonusPct: 19, slug: 'fruits' },
+];
+
 export const LandingPage: React.FC = () => {
   const { t } = useLanguage();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -27,15 +37,30 @@ export const LandingPage: React.FC = () => {
   const [farmers, setFarmers] = useState<FarmerProfile[]>([]);
   const [stats, setStats] = useState({ farmers: 45, buyers: 120, products: 180, orders: 640 });
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [selectedDistrict, setSelectedDistrict] = useState('ALL');
+
+  // Interactive Bulk Savings Calculator state
+  const [calcCropIdx, setCalcCropIdx] = useState(0);
+  const [calcQty, setCalcQty] = useState(500);
 
   useEffect(() => {
     api.get('/categories').then((r) => setCategories(r.data.categories || [])).catch(() => {});
-    api.get('/products').then((r) => setProducts((r.data.products || []).slice(0, 4))).catch(() => {});
+    api.get('/products').then((r) => setProducts(r.data.products || [])).catch(() => {});
     api.get('/farmers?verified=true').then((r) => setFarmers((r.data.farmers || []).slice(0, 3))).catch(() => {});
     api.get('/admin/public-stats').then((r) => {
       if (r.data.stats) setStats(r.data.stats);
     }).catch(() => {});
   }, []);
+
+  const activeCrop = CALCULATOR_CROPS[calcCropIdx];
+  const directTotal = activeCrop.directPrice * calcQty;
+  const mandiTotal = activeCrop.mandiPrice * calcQty;
+  const buyerSavings = mandiTotal - directTotal;
+  const farmerExtra = Math.round(directTotal * (activeCrop.farmerBonusPct / 100));
+
+  const filteredProducts = (
+    selectedDistrict === 'ALL' ? products : products.filter((p) => p.district === selectedDistrict)
+  ).slice(0, 4);
 
   const faqs = [
     {
@@ -61,56 +86,87 @@ export const LandingPage: React.FC = () => {
       <Navbar />
 
       {/* 1. Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-forest-800 via-forest-700 to-forest-600 text-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-24">
+      <section className="relative overflow-hidden bg-gradient-to-br from-forest-900 via-forest-800 to-forest-600 text-white">
+        <div className="absolute inset-0 opacity-15 bg-[radial-gradient(circle_at_top_right,_#fbbf24,_transparent_45%)]" />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-20">
           <div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold text-harvest-300 backdrop-blur">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-harvest-300 backdrop-blur">
               <MapPin className="h-3.5 w-3.5" />
-              Telangana B2B Agri-Trade • Hyderabad & Surrounding Districts
+              Telangana B2B Agri-Trade • Hyderabad & 6+ Districts
             </span>
-            <h1 className="mt-5 font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+            <h1 className="mt-5 font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">
               {t('heroTitle')}
             </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-forest-100 sm:text-lg">
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-forest-100 sm:text-lg">
               {t('heroSubtitle')}
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link to="/marketplace" className="btn-harvest px-6 py-3 text-base">
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link to="/marketplace" className="btn-harvest min-h-[46px] px-6 py-3 text-base">
                 {t('exploreMarketplace')}
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 to="/register?role=FARMER"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
               >
                 {t('joinAsFarmer')}
               </Link>
               <Link
                 to="/register?role=BUYER"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-transparent px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-white/30 bg-transparent px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
               >
                 {t('registerAsBuyer')}
               </Link>
             </div>
+
+            <div className="mt-8 grid grid-cols-3 gap-4 border-t border-white/15 pt-6 text-xs sm:text-sm">
+              <div>
+                <p className="font-display text-lg font-extrabold text-harvest-400 sm:text-xl">0%</p>
+                <p className="text-forest-200">Mandi Middlemen</p>
+              </div>
+              <div>
+                <p className="font-display text-lg font-extrabold text-harvest-400 sm:text-xl">100%</p>
+                <p className="text-forest-200">Verified Farms</p>
+              </div>
+              <div>
+                <p className="font-display text-lg font-extrabold text-harvest-400 sm:text-xl">8-Stage</p>
+                <p className="text-forest-200">Live Tracking</p>
+              </div>
+            </div>
           </div>
 
-          <div className="relative">
-            <div className="overflow-hidden rounded-3xl border border-white/15 shadow-2xl">
+          <div className="relative grid grid-cols-12 gap-3 sm:gap-4">
+            <div className="col-span-8 overflow-hidden rounded-3xl border border-white/15 shadow-2xl">
               <img
                 src="https://images.unsplash.com/photo-1595855759920-86582396756a?w=1000&q=80"
-                alt="Fresh agricultural harvest in Telangana"
-                className="h-80 w-full object-cover sm:h-96"
+                alt="Fresh agricultural harvest crates from Telangana farms"
+                className="h-64 w-full object-cover sm:h-96"
               />
             </div>
-            <div className="absolute -bottom-5 left-6 right-6 rounded-2xl border border-forest-100 bg-white p-4 text-slate-900 shadow-xl sm:left-auto sm:right-6 sm:w-72">
+            <div className="col-span-4 flex flex-col gap-3 sm:gap-4">
+              <div className="overflow-hidden rounded-2xl border border-white/15 shadow-xl">
+                <img
+                  src="https://images.unsplash.com/photo-1500937386664-56d1dfef3854?w=600&q=80"
+                  alt="Green agricultural farmland"
+                  className="h-28 w-full object-cover sm:h-44"
+                />
+              </div>
+              <div className="flex flex-1 flex-col justify-center rounded-2xl border border-white/20 bg-white/10 p-3.5 backdrop-blur">
+                <Leaf className="h-5 w-5 text-harvest-300" />
+                <p className="mt-2 font-display text-xs font-bold text-white sm:text-sm">Dawn Harvest</p>
+                <p className="mt-0.5 text-[11px] text-forest-100">Farm-gate pickup to store doorstep</p>
+              </div>
+            </div>
+
+            <div className="col-span-12 -mt-2 rounded-2xl border border-forest-100 bg-white p-4 text-slate-900 shadow-xl sm:absolute sm:-bottom-5 sm:left-6 sm:mt-0 sm:w-80">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-forest-100 text-forest-700">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest-100 text-forest-700">
                   <Handshake className="h-5 w-5" />
                 </div>
                 <div>
                   <p className="text-xs font-medium text-slate-500">Direct Farm-to-Business</p>
                   <p className="font-display text-sm font-bold text-forest-700">
-                    Zero Middlemen • Live Negotiation
+                    Live Offer & Counter-Offer Engine
                   </p>
                 </div>
               </div>
@@ -132,7 +188,7 @@ export const LandingPage: React.FC = () => {
             { step: '03', title: 'Confirm Bulk Orders', desc: 'Multi-farmer cart splits orders cleanly per farm with instant digital invoices.' },
             { step: '04', title: 'Tracked Farm Delivery', desc: 'Delivery managers assign fleet partners and update live 8-stage order milestones.' },
           ].map((item) => (
-            <div key={item.step} className="card p-6">
+            <div key={item.step} className="card p-6 transition hover:-translate-y-1 hover:shadow-md">
               <span className="inline-block rounded-lg bg-forest-50 px-3 py-1 font-display text-sm font-extrabold text-forest-700">
                 Step {item.step}
               </span>
@@ -140,6 +196,114 @@ export const LandingPage: React.FC = () => {
               <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.desc}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Interactive Feature: Live Bulk Price & Savings Calculator */}
+      <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
+        <div className="overflow-hidden rounded-3xl border border-forest-200 bg-gradient-to-br from-forest-50 via-white to-harvest-50 p-6 shadow-sm sm:p-10">
+          <div className="grid items-center gap-8 lg:grid-cols-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-600 px-3 py-1 text-xs font-bold text-white">
+                <Sparkles className="h-3.5 w-3.5" /> Interactive Trade Estimator
+              </span>
+              <h2 className="mt-3 font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                Bulk Price & Direct Savings Calculator
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                See how much your business saves—and how much more farmers earn—when you trade directly without mandi intermediaries.
+              </p>
+
+              <div className="mt-6 space-y-5">
+                <div>
+                  <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-600">
+                    1. Select Produce
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {CALCULATOR_CROPS.map((crop, idx) => (
+                      <button
+                        key={crop.name}
+                        type="button"
+                        onClick={() => setCalcCropIdx(idx)}
+                        className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                          calcCropIdx === idx
+                            ? 'bg-forest-600 text-white shadow-sm'
+                            : 'border border-slate-200 bg-white text-slate-700 hover:border-forest-400'
+                        }`}
+                      >
+                        {crop.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-600">
+                    <span>2. Bulk Order Quantity</span>
+                    <span className="rounded-lg bg-forest-100 px-2.5 py-1 text-sm text-forest-800">
+                      {calcQty.toLocaleString('en-IN')} kg
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={50}
+                    max={5000}
+                    step={50}
+                    value={calcQty}
+                    onChange={(e) => setCalcQty(Number(e.target.value))}
+                    className="h-2.5 w-full cursor-pointer appearance-none rounded-lg bg-forest-200 accent-forest-600"
+                  />
+                  <div className="mt-1 flex justify-between text-[11px] text-slate-500">
+                    <span>50 kg</span>
+                    <span>2,500 kg</span>
+                    <span>5,000 kg</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="card border-forest-100 bg-white p-6 sm:p-8">
+              <div className="flex items-center gap-2 text-forest-700">
+                <Calculator className="h-5 w-5" />
+                <h3 className="font-display text-lg font-bold">Estimated Order Breakdown</h3>
+              </div>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-2xl bg-forest-50 p-4">
+                  <p className="text-xs font-medium text-forest-700">KisanKart Direct Total</p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-forest-800">
+                    ₹{directTotal.toLocaleString('en-IN')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-forest-600">₹{activeCrop.directPrice}/kg</p>
+                </div>
+                <div className="rounded-2xl bg-slate-100 p-4">
+                  <p className="text-xs font-medium text-slate-500">Traditional Mandi Total</p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-slate-500 line-through">
+                    ₹{mandiTotal.toLocaleString('en-IN')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">₹{activeCrop.mandiPrice}/kg</p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 rounded-2xl bg-harvest-50 p-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-semibold text-harvest-700">Your Business Saves</p>
+                  <p className="font-display text-xl font-extrabold text-harvest-700">
+                    ₹{buyerSavings.toLocaleString('en-IN')}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-forest-700">Extra Farmer Earnings</p>
+                  <p className="font-display text-xl font-extrabold text-forest-700">
+                    +₹{farmerExtra.toLocaleString('en-IN')}
+                  </p>
+                </div>
+              </div>
+
+              <Link to={`/marketplace?category=${activeCrop.slug}`} className="btn-primary mt-5 w-full">
+                Browse {activeCrop.name} Listings <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -160,12 +324,12 @@ export const LandingPage: React.FC = () => {
               <Link
                 key={cat.id}
                 to={`/marketplace?category=${cat.slug}`}
-                className="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-cream-50 p-4 transition hover:border-forest-400 hover:bg-white hover:shadow-md"
+                className="group relative flex items-center gap-4 overflow-hidden rounded-2xl border border-slate-200 bg-cream-50 p-4 transition hover:-translate-y-0.5 hover:border-forest-400 hover:bg-white hover:shadow-md"
               >
                 <img
                   src={cat.imageUrl || 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=300&q=80'}
                   alt={cat.name}
-                  className="h-20 w-20 shrink-0 rounded-xl object-cover"
+                  className="h-20 w-20 shrink-0 rounded-xl object-cover transition duration-300 group-hover:scale-105"
                 />
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900 group-hover:text-forest-700">
@@ -182,19 +346,31 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 4. Featured Agricultural Products */}
+      {/* 4. Featured Agricultural Products with Interactive District Filter */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="flex items-end justify-between">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h2 className="font-display text-3xl font-extrabold text-slate-900">Featured Agricultural Products</h2>
             <p className="mt-1 text-slate-600">Freshly harvested batches ready for bulk B2B procurement.</p>
           </div>
-          <Link to="/marketplace" className="btn-secondary py-2">
-            Browse Marketplace
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {['ALL', 'Rangareddy', 'Sangareddy', 'Nalgonda'].map((d) => (
+              <button
+                key={d}
+                onClick={() => setSelectedDistrict(d)}
+                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  selectedDistrict === d
+                    ? 'bg-forest-600 text-white shadow-sm'
+                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-forest-50'
+                }`}
+              >
+                {d === 'ALL' ? 'All Districts' : d}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {products.map((p) => (
+          {filteredProducts.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
         </div>
@@ -214,7 +390,7 @@ export const LandingPage: React.FC = () => {
           </div>
           <div className="mt-8 grid gap-6 md:grid-cols-3">
             {farmers.map((f) => (
-              <Link key={f.id} to={`/farmers/${f.id}`} className="card p-6 transition hover:shadow-md">
+              <Link key={f.id} to={`/farmers/${f.id}`} className="card p-6 transition hover:-translate-y-0.5 hover:shadow-md">
                 <div className="flex items-start justify-between">
                   <div>
                     <h3 className="font-display text-lg font-bold text-slate-900">{f.farmName}</h3>
@@ -239,7 +415,7 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 6, 7, 8. Why Choose AgriConnect + Benefits for Farmers & Businesses */}
+      {/* 6, 7, 8. Why Choose AgriConnect + Benefits */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="text-center">
           <h2 className="font-display text-3xl font-extrabold text-slate-900">Why Choose AgriConnect?</h2>

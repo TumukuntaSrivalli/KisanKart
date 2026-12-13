@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, withTransaction, parseJson } from '../config/db';
+import { query, execute, withTransaction, parseJson, isDbReady } from '../config/db';
+import { demoProducts } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -45,6 +46,35 @@ function formatProductRow(r: RowDataPacket) {
 router.get('/', async (req, res, next) => {
   try {
     const { search, category, district, minPrice, maxPrice, minQty, grade, organic, seasonMonth, farmerId, status = 'ACTIVE', sort = 'newest' } = req.query;
+
+    if (!isDbReady) {
+      let list = [...demoProducts];
+      if (status && status !== 'ALL') list = list.filter((p) => p.status === String(status));
+      if (farmerId) list = list.filter((p) => p.farmerId === String(farmerId));
+      if (district && district !== 'ALL') list = list.filter((p) => p.district === String(district));
+      if (grade && grade !== 'ALL') list = list.filter((p) => p.qualityGrade === String(grade));
+      if (organic === 'true') list = list.filter((p) => p.isOrganic);
+      if (category && category !== 'ALL') {
+        list = list.filter((p) => p.categoryId === String(category) || p.category?.slug === String(category));
+      }
+      if (minPrice) list = list.filter((p) => p.pricePerUnit >= Number(minPrice));
+      if (maxPrice) list = list.filter((p) => p.pricePerUnit <= Number(maxPrice));
+      if (minQty) list = list.filter((p) => p.availableQty >= Number(minQty));
+      if (seasonMonth) list = list.filter((p) => p.seasonMonths.includes(Number(seasonMonth)));
+      if (search) {
+        const q = String(search).toLowerCase();
+        list = list.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.description.toLowerCase().includes(q) ||
+            p.location.toLowerCase().includes(q)
+        );
+      }
+      if (sort === 'price_asc') list.sort((a, b) => a.pricePerUnit - b.pricePerUnit);
+      else if (sort === 'price_desc') list.sort((a, b) => b.pricePerUnit - a.pricePerUnit);
+      else if (sort === 'qty_desc') list.sort((a, b) => b.availableQty - a.availableQty);
+      return res.json({ products: list });
+    }
 
     let sql = `
       SELECT p.*, c.name AS categoryName, c.slug AS categorySlug,
@@ -140,6 +170,12 @@ router.get('/my/listings', authenticate, authorize('FARMER'), async (req: AuthRe
 // Product Details + Price Comparison + Batches + Group Buys
 router.get('/:id', async (req, res, next) => {
   try {
+    if (!isDbReady) {
+      const product = demoProducts.find((p) => p.id === req.params.id);
+      if (!product) throw new AppError('Product not found', 404);
+      const comparisons = demoProducts.filter((p) => p.id !== product.id && p.categoryId === product.categoryId).slice(0, 4);
+      return res.json({ product, comparisons });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT p.*, c.name AS categoryName, c.slug AS categorySlug,
               fp.farmName, fp.district AS farmerDistrict, fp.verificationStatus, fp.ratingAvg, fp.userId AS farmerUserId,

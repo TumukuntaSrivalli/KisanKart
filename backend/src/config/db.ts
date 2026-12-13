@@ -2,6 +2,8 @@ import mysql, { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mys
 import fs from 'fs';
 import path from 'path';
 
+export let isDbReady = false;
+
 export const pool: Pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
   port: Number(process.env.DB_PORT || 3306),
@@ -68,6 +70,7 @@ export async function initDatabase() {
       const sql = fs.readFileSync(schemaPath, 'utf8');
       await bootstrapConn.query(sql);
     }
+    isDbReady = true;
   } finally {
     await bootstrapConn.end();
   }

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, parseJson } from '../config/db';
+import { query, execute, parseJson, isDbReady } from '../config/db';
+import { demoCategories } from '../data/demoStore';
 import { authenticate, authorize } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -9,6 +10,7 @@ const router = Router();
 
 router.get('/', async (_req, res, next) => {
   try {
+    if (!isDbReady) return res.json({ categories: demoCategories });
     const rows = await query<RowDataPacket[]>(
       `SELECT c.*, (SELECT COUNT(*) FROM Products p WHERE p.categoryId = c.id) AS productCount
        FROM Categories c ORDER BY c.name ASC`

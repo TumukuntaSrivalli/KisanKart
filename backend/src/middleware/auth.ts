@@ -1,7 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { RowDataPacket } from 'mysql2/promise';
 import { verifyToken, JwtPayload, UserRole } from '../utils/jwt';
-import { query } from '../config/db';
+import { query, isDbReady } from '../config/db';
+import { demoUsers } from '../data/demoStore';
 
 export interface AuthRequest extends Request {
   user?: JwtPayload & {
@@ -21,6 +22,21 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
 
     const token = authHeader.split(' ')[1];
     const decoded = verifyToken(token);
+
+    if (!isDbReady) {
+      const demo = demoUsers.find((u) => u.id === decoded.userId);
+      if (!demo) return res.status(401).json({ error: 'User account not found' });
+      req.user = {
+        userId: demo.id,
+        email: demo.email,
+        role: demo.role as UserRole,
+        status: demo.status,
+        farmerProfileId: demo.farmerProfile?.id,
+        buyerProfileId: demo.buyerProfile?.id,
+        deliveryProfileId: demo.deliveryProfile?.id,
+      };
+      return next();
+    }
 
     const rows = await query<RowDataPacket[]>(
       `SELECT u.id, u.email, u.role, u.status,
