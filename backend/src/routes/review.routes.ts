@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute } from '../config/db';
+import { query, execute, isDbReady } from '../config/db';
+import { demoComplaints, demoNotifications } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -41,6 +42,10 @@ router.post('/reviews', authenticate, authorize('BUYER'), async (req: AuthReques
 
 router.get('/complaints', authenticate, async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const list = req.user!.role === 'ADMIN' ? demoComplaints : demoComplaints.filter((c) => c.filedById === req.user!.userId);
+      return res.json({ complaints: list });
+    }
     let sql = `
       SELECT c.*, u.fullName, u.email, u.role, o.orderNumber, o.totalAmount
       FROM Complaints c
@@ -74,6 +79,11 @@ router.post('/complaints', authenticate, async (req: AuthRequest, res, next) => 
       throw new AppError('Subject and description are required', 400);
     }
     const id = crypto.randomUUID();
+    if (!isDbReady) {
+      const c = { id, orderId: orderId || null, filedById: req.user!.userId, type, subject, description, status: 'OPEN', filedBy: { fullName: req.user!.email, role: req.user!.role } };
+      demoComplaints.unshift(c);
+      return res.status(201).json({ complaint: c });
+    }
     await execute(
       `INSERT INTO Complaints (id, orderId, filedById, type, subject, description) VALUES (?, ?, ?, ?, ?, ?)`,
       [id, orderId || null, req.user!.userId, type, subject, description]
@@ -87,6 +97,14 @@ router.post('/complaints', authenticate, async (req: AuthRequest, res, next) => 
 router.patch('/complaints/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const { status, resolution } = req.body;
+    if (!isDbReady) {
+      const c = demoComplaints.find((item) => item.id === req.params.id);
+      if (c) {
+        c.status = status;
+        c.resolution = resolution;
+      }
+      return res.json({ message: 'Complaint updated' });
+    }
     await execute(
       `UPDATE Complaints SET status = ?, resolution = ?, resolvedAt = ? WHERE id = ?`,
       [status, resolution || null, status === 'RESOLVED' ? new Date() : null, req.params.id]
@@ -99,6 +117,10 @@ router.patch('/complaints/:id', authenticate, authorize('ADMIN'), async (req, re
 
 router.get('/notifications', authenticate, async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const mine = demoNotifications.filter((n) => n.userId === req.user!.userId);
+      return res.json({ notifications: mine, unreadCount: mine.filter((n) => !n.isRead).length });
+    }
     const notifications = await query<RowDataPacket[]>(
       `SELECT * FROM Notifications WHERE userId = ? ORDER BY createdAt DESC LIMIT 30`,
       [req.user!.userId]
@@ -118,6 +140,12 @@ router.get('/notifications', authenticate, async (req: AuthRequest, res, next) =
 
 router.patch('/notifications/read-all', authenticate, async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      for (const n of demoNotifications) {
+        if (n.userId === req.user!.userId) n.isRead = true;
+      }
+      return res.json({ message: 'All notifications marked as read' });
+    }
     await execute(`UPDATE Notifications SET isRead = TRUE WHERE userId = ? AND isRead = FALSE`, [req.user!.userId]);
     res.json({ message: 'All notifications marked as read' });
   } catch (err) {

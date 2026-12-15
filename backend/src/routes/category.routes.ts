@@ -31,6 +31,11 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
     const { name, slug, description = '', iconName = 'Sprout', imageUrl = '', seasonMonths = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] } = req.body;
     if (!name || !slug) throw new AppError('Name and slug are required', 400);
     const id = crypto.randomUUID();
+    if (!isDbReady) {
+      const cat = { id, name, slug, description, iconName, imageUrl, seasonMonths, _count: { products: 0 } };
+      demoCategories.push(cat);
+      return res.status(201).json({ category: cat });
+    }
     await execute(
       `INSERT INTO Categories (id, name, slug, description, iconName, imageUrl, seasonMonths) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [id, name, slug, description, iconName, imageUrl, JSON.stringify(seasonMonths)]

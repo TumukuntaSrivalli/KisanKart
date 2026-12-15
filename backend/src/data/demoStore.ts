@@ -61,7 +61,7 @@ export const demoCategories = [
   },
 ];
 
-export const demoFarmers = [
+export const demoFarmers: any[] = [
   {
     id: 'farmer-1',
     userId: 'user-farmer-1',
@@ -113,7 +113,7 @@ export const demoFarmers = [
     pincode: '508207',
     farmSizeAcres: 26.0,
     primaryCrops: ['Sona Masoori Rice', 'Maize', 'Red Chilli'],
-    verificationStatus: 'VERIFIED',
+    verificationStatus: 'PENDING',
     ratingAvg: 4.7,
     ratingCount: 15,
     user: { id: 'user-farmer-3', fullName: 'Srinivas Rao', phone: '+91 98483 55667' },
@@ -121,7 +121,7 @@ export const demoFarmers = [
   },
 ];
 
-export const demoProducts = [
+export const demoProducts: any[] = [
   {
     id: 'prod-1',
     farmerId: 'farmer-1',
@@ -340,15 +340,15 @@ export const demoProducts = [
   },
 ];
 
-export const demoUsers = [
+export const demoUsers: any[] = [
   {
     id: 'user-admin-1',
     email: 'admin@kisankart.in',
     fullName: 'Ananya Sharma',
     phone: '+91 98480 00001',
-    role: 'ADMIN' as const,
-    status: 'ACTIVE' as const,
-    language: 'en' as const,
+    role: 'ADMIN',
+    status: 'ACTIVE',
+    language: 'en',
     farmerProfile: null,
     buyerProfile: null,
     deliveryProfile: null,
@@ -358,10 +358,22 @@ export const demoUsers = [
     email: 'ramesh.farmer@kisankart.in',
     fullName: 'Ramesh Reddy',
     phone: '+91 98481 11223',
-    role: 'FARMER' as const,
-    status: 'ACTIVE' as const,
-    language: 'en' as const,
+    role: 'FARMER',
+    status: 'ACTIVE',
+    language: 'en',
     farmerProfile: demoFarmers[0],
+    buyerProfile: null,
+    deliveryProfile: null,
+  },
+  {
+    id: 'user-farmer-3',
+    email: 'srinivas.farmer@kisankart.in',
+    fullName: 'Srinivas Rao',
+    phone: '+91 98483 55667',
+    role: 'FARMER',
+    status: 'ACTIVE',
+    language: 'en',
+    farmerProfile: demoFarmers[2],
     buyerProfile: null,
     deliveryProfile: null,
   },
@@ -370,9 +382,9 @@ export const demoUsers = [
     email: 'buyer@freshmart.in',
     fullName: 'Karthikeya Varma',
     phone: '+91 90001 22334',
-    role: 'BUYER' as const,
-    status: 'ACTIVE' as const,
-    language: 'en' as const,
+    role: 'BUYER',
+    status: 'ACTIVE',
+    language: 'en',
     farmerProfile: null,
     buyerProfile: {
       id: 'buyer-1',
@@ -393,9 +405,9 @@ export const demoUsers = [
     email: 'delivery@kisankart.in',
     fullName: 'Vikram Goud',
     phone: '+91 98490 77889',
-    role: 'DELIVERY_MANAGER' as const,
-    status: 'ACTIVE' as const,
-    language: 'en' as const,
+    role: 'DELIVERY_MANAGER',
+    status: 'ACTIVE',
+    language: 'en',
     farmerProfile: null,
     buyerProfile: null,
     deliveryProfile: {
@@ -408,5 +420,182 @@ export const demoUsers = [
       activeCount: 1,
       completedCount: 18,
     },
+  },
+];
+
+export const demoRequirements: any[] = [
+  {
+    id: 'req-1',
+    buyerId: 'buyer-1',
+    categoryId: 'cat-veg',
+    title: 'Weekly Supermarket Tomato Supply (500 kg)',
+    productName: 'Desi Hybrid Tomatoes',
+    quantityNeeded: 500,
+    unit: 'KG',
+    preferredMaxPrice: 24,
+    requiredByDate: new Date(Date.now() + 3 * 86400000).toISOString(),
+    deliveryDistrict: 'Hyderabad',
+    deliveryAddress: 'FreshMart Central Hub, Jubilee Hills, Hyderabad',
+    notes: 'Need Grade A firm tomatoes packed in 25kg plastic crates.',
+    status: 'OPEN',
+    createdAt: new Date().toISOString(),
+    buyer: { id: 'buyer-1', businessName: 'FreshMart Supermarkets Pvt Ltd', user: { fullName: 'Karthikeya Varma' } },
+    category: { id: 'cat-veg', name: 'Vegetables' },
+    offers: [],
+  },
+];
+
+export const demoOffers: any[] = [
+  {
+    id: 'offer-1',
+    productId: 'prod-1',
+    buyerId: 'buyer-1',
+    farmerId: 'farmer-1',
+    initiatedBy: 'BUYER',
+    proposedPrice: 20,
+    currentPrice: 23,
+    quantity: 500,
+    unit: 'KG',
+    status: 'COUNTERED',
+    message: 'Looking for 500kg weekly order at ₹20/kg.',
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+    updatedAt: new Date().toISOString(),
+    product: { id: 'prod-1', name: 'Desi Hybrid Tomatoes (Grade A+)' },
+    buyer: { id: 'buyer-1', businessName: 'FreshMart Supermarkets Pvt Ltd' },
+    farmer: { id: 'farmer-1', farmName: 'Sri Sai Ram Organic Farms' },
+    history: [
+      { id: 'h-1', actorRole: 'BUYER', action: 'INITIAL_OFFER', price: 20, quantity: 500, note: 'Initial bulk offer for 500 kg', createdAt: new Date(Date.now() - 86400000).toISOString(), actor: { fullName: 'Karthikeya Varma', role: 'BUYER' } },
+      { id: 'h-2', actorRole: 'FARMER', action: 'COUNTER_OFFER', price: 23, quantity: 500, note: 'Can do ₹23/kg for 500 kg Grade A+ with morning harvest.', createdAt: new Date().toISOString(), actor: { fullName: 'Ramesh Reddy', role: 'FARMER' } },
+    ],
+  },
+];
+
+export const demoOrders: any[] = [
+  {
+    id: 'ord-1',
+    orderNumber: 'KK-ORD-2026-1001',
+    buyerId: 'buyer-1',
+    farmerId: 'farmer-1',
+    status: 'PAYMENT_COMPLETED',
+    subtotal: 12500,
+    deliveryFee: 450,
+    platformFee: 250,
+    totalAmount: 13200,
+    deliveryAddress: 'Plot 88, Jubilee Hills Road No. 36, Hyderabad',
+    deliveryDistrict: 'Hyderabad',
+    createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
+    statusTimeline: [
+      { status: 'ORDER_PLACED', timestamp: new Date(Date.now() - 5 * 86400000).toISOString(), note: 'Order placed by FreshMart' },
+      { status: 'FARMER_ACCEPTED', timestamp: new Date(Date.now() - 4.8 * 86400000).toISOString(), note: 'Accepted by Ramesh Reddy' },
+      { status: 'PREPARING_PRODUCTS', timestamp: new Date(Date.now() - 4.5 * 86400000).toISOString(), note: 'Harvesting & crate packing' },
+      { status: 'READY_FOR_PICKUP', timestamp: new Date(Date.now() - 4.2 * 86400000).toISOString(), note: 'Ready at Chevella farm gate' },
+      { status: 'PICKED_UP', timestamp: new Date(Date.now() - 4.0 * 86400000).toISOString(), note: 'Picked up by Vikram Goud' },
+      { status: 'OUT_FOR_DELIVERY', timestamp: new Date(Date.now() - 3.9 * 86400000).toISOString(), note: 'En route to Jubilee Hills' },
+      { status: 'DELIVERED', timestamp: new Date(Date.now() - 3.7 * 86400000).toISOString(), note: 'Delivered & signed' },
+      { status: 'PAYMENT_COMPLETED', timestamp: new Date(Date.now() - 3.6 * 86400000).toISOString(), note: 'UPI settlement complete' },
+    ],
+    buyer: { id: 'buyer-1', businessName: 'FreshMart Supermarkets Pvt Ltd' },
+    farmer: { id: 'farmer-1', farmName: 'Sri Sai Ram Organic Farms' },
+    payment: { status: 'COMPLETED', method: 'UPI', transactionId: 'TXN-KK-99887766' },
+    delivery: { status: 'DELIVERED', partnerName: 'Vikram Goud' },
+    items: [{ id: 'oi-1', productId: 'prod-1', productName: 'Desi Hybrid Tomatoes (Grade A+)', quantity: 500, unit: 'KG', unitPrice: 25, totalPrice: 12500, batchCode: 'KK-TOM-2026-01' }],
+  },
+  {
+    id: 'ord-2',
+    orderNumber: 'KK-ORD-2026-1002',
+    buyerId: 'buyer-1',
+    farmerId: 'farmer-2',
+    status: 'READY_FOR_PICKUP',
+    subtotal: 16500,
+    deliveryFee: 500,
+    platformFee: 300,
+    totalAmount: 17300,
+    deliveryAddress: 'Plot 88, Jubilee Hills Road No. 36, Hyderabad',
+    deliveryDistrict: 'Hyderabad',
+    createdAt: new Date(Date.now() - 1 * 86400000).toISOString(),
+    statusTimeline: [
+      { status: 'ORDER_PLACED', timestamp: new Date(Date.now() - 86400000).toISOString(), note: 'Order placed' },
+      { status: 'FARMER_ACCEPTED', timestamp: new Date(Date.now() - 72000000).toISOString(), note: 'Accepted by Deccan Harvest' },
+      { status: 'READY_FOR_PICKUP', timestamp: new Date(Date.now() - 36000000).toISOString(), note: 'Ready at Zaheerabad hub' },
+    ],
+    buyer: { id: 'buyer-1', businessName: 'FreshMart Supermarkets Pvt Ltd' },
+    farmer: { id: 'farmer-2', farmName: 'Deccan Harvest Collective' },
+    payment: { status: 'PENDING', method: 'BANK_TRANSFER', transactionId: 'TXN-KK-99887799' },
+    delivery: null,
+    items: [{ id: 'oi-2', productId: 'prod-5', productName: 'Telangana Salem Turmeric Fingers', quantity: 100, unit: 'KG', unitPrice: 165, totalPrice: 16500, batchCode: 'KK-TUR-2026-05' }],
+  },
+];
+
+export const demoDeliveries: any[] = [
+  {
+    id: 'del-rec-1',
+    orderId: 'ord-1',
+    partnerName: 'Vikram Goud',
+    partnerPhone: '+91 98490 77889',
+    pickupAddress: 'Survey No. 42, Aloor Village, Chevella, Rangareddy',
+    deliveryAddress: 'Plot 88, Jubilee Hills Road No. 36, Hyderabad',
+    estimatedDate: new Date(Date.now() - 3.7 * 86400000).toISOString(),
+    deliveredAt: new Date(Date.now() - 3.7 * 86400000).toISOString(),
+    status: 'DELIVERED',
+    trackingNotes: [],
+    order: { orderNumber: 'KK-ORD-2026-1001', deliveryDistrict: 'Hyderabad', buyer: { businessName: 'FreshMart Supermarkets Pvt Ltd' }, farmer: { farmName: 'Sri Sai Ram Organic Farms' } },
+  },
+];
+
+export const demoInvoices: any[] = [
+  {
+    id: 'inv-1',
+    orderId: 'ord-1',
+    invoiceNumber: 'INV-KK-2026-1001',
+    issuedAt: new Date(Date.now() - 4 * 86400000).toISOString(),
+    subtotal: 12500,
+    deliveryFee: 450,
+    taxAmount: 0,
+    totalAmount: 13200,
+    buyerName: 'FreshMart Supermarkets Pvt Ltd',
+    buyerAddress: 'Plot 88, Jubilee Hills Road No. 36, Hyderabad',
+    farmerName: 'Sri Sai Ram Organic Farms',
+    farmerAddress: 'Survey No. 42, Aloor Village, Chevella, Rangareddy',
+    lineItems: [{ name: 'Desi Hybrid Tomatoes (Grade A+)', quantity: 500, unit: 'KG', unitPrice: 25, totalPrice: 12500 }],
+    order: { orderNumber: 'KK-ORD-2026-1001', status: 'PAYMENT_COMPLETED' },
+  },
+];
+
+export const demoCart: any[] = [];
+export const demoWishlist: any[] = [];
+export const demoComplaints: any[] = [
+  {
+    id: 'comp-1',
+    orderId: 'ord-1',
+    filedById: 'user-buyer-1',
+    type: 'QUALITY_MISMATCH',
+    subject: 'Minor crate bruising on 1 box',
+    description: 'One of 20 crates had slight bruising on top layer; farmer agreed to credit on next batch.',
+    status: 'OPEN',
+    filedBy: { fullName: 'Karthikeya Varma', email: 'buyer@freshmart.in', role: 'BUYER' },
+    order: { orderNumber: 'KK-ORD-2026-1001', totalAmount: 13200 },
+  },
+];
+
+export const demoNotifications: any[] = [
+  {
+    id: 'notif-1',
+    userId: 'user-farmer-1',
+    title: 'New Counter-Offer Pending',
+    message: 'FreshMart Supermarkets has an active negotiation on Desi Hybrid Tomatoes.',
+    type: 'OFFER',
+    link: '/farmer/negotiations',
+    isRead: false,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: 'notif-2',
+    userId: 'user-buyer-1',
+    title: 'Farmer Countered Your Offer',
+    message: 'Ramesh Reddy countered at ₹23/kg for 500 kg Desi Hybrid Tomatoes.',
+    type: 'OFFER',
+    link: '/buyer/offers',
+    isRead: false,
+    createdAt: new Date().toISOString(),
   },
 ];

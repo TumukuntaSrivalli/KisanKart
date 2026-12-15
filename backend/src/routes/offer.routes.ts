@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, withTransaction } from '../config/db';
+import { query, execute, withTransaction, isDbReady } from '../config/db';
+import { demoOffers, demoProducts, demoFarmers, demoUsers, demoRequirements, demoOrders, demoInvoices } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
@@ -10,6 +11,12 @@ const router = Router();
 
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      let list = [...demoOffers];
+      if (req.user!.role === 'FARMER') list = list.filter((o) => o.farmerId === req.user!.farmerProfileId);
+      else if (req.user!.role === 'BUYER') list = list.filter((o) => o.buyerId === req.user!.buyerProfileId);
+      return res.json({ offers: list });
+    }
     let sql = `
       SELECT o.*, p.name AS productName, r.title AS requirementTitle,
              bp.businessName, fp.farmName
@@ -74,6 +81,35 @@ router.post('/', authenticate, authorize('BUYER', 'FARMER'), async (req: AuthReq
     let farmerId = req.user!.farmerProfileId;
     let notifyUserId: string | undefined;
 
+    if (!isDbReady) {
+      const offerId = crypto.randomUUID();
+      const product = productId ? demoProducts.find((p) => p.id === productId) : null;
+      const reqItem = requirementId ? demoRequirements.find((r) => r.id === requirementId) : null;
+      const newOffer = {
+        id: offerId,
+        productId: productId || null,
+        requirementId: requirementId || null,
+        buyerId: buyerId || reqItem?.buyerId || 'buyer-1',
+        farmerId: farmerId || product?.farmerId || 'farmer-1',
+        initiatedBy: req.user!.role,
+        proposedPrice: price,
+        currentPrice: price,
+        quantity: qty,
+        unit,
+        status: 'PENDING',
+        message,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        product: product ? { id: product.id, name: product.name } : undefined,
+        requirement: reqItem ? { id: reqItem.id, title: reqItem.title } : undefined,
+        buyer: { id: buyerId || 'buyer-1', businessName: 'FreshMart Supermarkets Pvt Ltd' },
+        farmer: { id: farmerId || product?.farmerId || 'farmer-1', farmName: product?.farmer?.farmName || 'Sri Sai Ram Organic Farms' },
+        history: [{ id: crypto.randomUUID(), actorRole: req.user!.role, action: 'INITIAL_OFFER', price, quantity: qty, note: message, createdAt: new Date().toISOString() }],
+      };
+      demoOffers.unshift(newOffer);
+      return res.status(201).json({ offer: newOffer });
+    }
+
     if (req.user!.role === 'BUYER') {
       if (!productId) throw new AppError('productId is required', 400);
       const rows = await query<RowDataPacket[]>(
@@ -127,6 +163,21 @@ router.post('/', authenticate, authorize('BUYER', 'FARMER'), async (req: AuthReq
 router.post('/:id/respond', authenticate, authorize('BUYER', 'FARMER'), async (req: AuthRequest, res, next) => {
   try {
     const { action, price, quantity, note = '' } = req.body;
+    if (!isDbReady) {
+      const offer = demoOffers.find((o) => o.id === req.params.id);
+      if (!offer) throw new AppError('Offer not found', 404);
+      if (action === 'COUNTER') {
+        offer.status = 'COUNTERED';
+        offer.currentPrice = Number(price);
+        if (quantity) offer.quantity = Number(quantity);
+      } else if (action === 'ACCEPT') {
+        offer.status = 'ACCEPTED';
+      } else if (action === 'REJECT') {
+        offer.status = 'REJECTED';
+      }
+      offer.history.push({ id: crypto.randomUUID(), actorRole: req.user!.role, action: action === 'COUNTER' ? 'COUNTER_OFFER' : action === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED', price: offer.currentPrice, quantity: offer.quantity, note, createdAt: new Date().toISOString() });
+      return res.json({ offer });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT o.*, bp.userId AS buyerUserId, fp.userId AS farmerUserId
        FROM Offers o
@@ -198,6 +249,51 @@ router.post('/:id/respond', authenticate, authorize('BUYER', 'FARMER'), async (r
 
 router.post('/:id/convert-to-order', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const offer = demoOffers.find((o) => o.id === req.params.id);
+      if (!offer) throw new AppError('Offer not found', 404);
+      const subtotal = Number(offer.currentPrice) * Number(offer.quantity);
+      const totalAmount = subtotal + 350 + Math.round(subtotal * 0.02);
+      const orderNumber = `KK-ORD-${Date.now().toString().slice(-6)}`;
+      const ord = {
+        id: crypto.randomUUID(),
+        orderNumber,
+        buyerId: offer.buyerId,
+        farmerId: offer.farmerId,
+        status: 'ORDER_PLACED',
+        subtotal,
+        deliveryFee: 350,
+        platformFee: Math.round(subtotal * 0.02),
+        totalAmount,
+        deliveryAddress: 'Hyderabad, Telangana',
+        deliveryDistrict: 'Hyderabad',
+        createdAt: new Date().toISOString(),
+        statusTimeline: [{ status: 'ORDER_PLACED', timestamp: new Date().toISOString(), note: 'Converted from negotiated offer' }],
+        buyer: offer.buyer,
+        farmer: offer.farmer,
+        payment: { status: 'PENDING', method: 'UPI', transactionId: `TXN-KK-${Date.now()}` },
+        items: [{ id: crypto.randomUUID(), productId: offer.productId, productName: offer.product?.name || 'Produce', quantity: offer.quantity, unit: offer.unit, unitPrice: offer.currentPrice, totalPrice: subtotal }],
+      };
+      demoOrders.unshift(ord);
+      offer.status = 'CONVERTED_TO_ORDER';
+      demoInvoices.unshift({
+        id: crypto.randomUUID(),
+        orderId: ord.id,
+        invoiceNumber: `INV-KK-${Date.now().toString().slice(-6)}`,
+        issuedAt: new Date().toISOString(),
+        subtotal,
+        deliveryFee: 350,
+        taxAmount: 0,
+        totalAmount,
+        buyerName: offer.buyer?.businessName || 'Buyer',
+        buyerAddress: 'Hyderabad, Telangana',
+        farmerName: offer.farmer?.farmName || 'Farmer',
+        farmerAddress: 'Telangana',
+        lineItems: [{ name: offer.product?.name || 'Produce', quantity: offer.quantity, unit: offer.unit, unitPrice: offer.currentPrice, totalPrice: subtotal }],
+        order: { orderNumber, status: 'ORDER_PLACED' },
+      });
+      return res.status(201).json({ order: ord });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT o.*, p.name AS productName, p.availableQty,
               bp.businessName, bp.address AS buyerAddress, bp.district AS buyerDistrict,

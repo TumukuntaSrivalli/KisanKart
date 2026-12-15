@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute } from '../config/db';
+import { query, execute, isDbReady } from '../config/db';
+import { demoCart, demoWishlist, demoProducts } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -9,6 +10,9 @@ const router = Router();
 
 router.get('/cart', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      return res.json({ items: demoCart.filter((c) => c.userId === req.user!.userId) });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT ci.*, p.name, p.pricePerUnit, p.unit, p.availableQty,
               fp.id AS farmerId, fp.farmName, fp.district, fp.verificationStatus,
@@ -46,6 +50,15 @@ router.post('/cart', authenticate, authorize('BUYER'), async (req: AuthRequest, 
     const qty = Number(quantity);
     if (!productId || !qty || qty <= 0) throw new AppError('Valid productId and quantity required', 400);
 
+    if (!isDbReady) {
+      const product = demoProducts.find((p) => p.id === productId);
+      if (!product) throw new AppError('Product not found', 404);
+      const existing = demoCart.find((c) => c.userId === req.user!.userId && c.productId === productId);
+      if (existing) existing.quantity = qty;
+      else demoCart.unshift({ id: crypto.randomUUID(), userId: req.user!.userId, productId, quantity: qty, product });
+      return res.status(201).json({ message: 'Added to cart' });
+    }
+
     await execute(
       `INSERT INTO CartItems (id, userId, productId, quantity) VALUES (?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE quantity = VALUES(quantity)`,
@@ -59,6 +72,11 @@ router.post('/cart', authenticate, authorize('BUYER'), async (req: AuthRequest, 
 
 router.delete('/cart/:productId', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const idx = demoCart.findIndex((c) => c.userId === req.user!.userId && c.productId === req.params.productId);
+      if (idx >= 0) demoCart.splice(idx, 1);
+      return res.json({ message: 'Removed from cart' });
+    }
     await execute(`DELETE FROM CartItems WHERE userId = ? AND productId = ?`, [req.user!.userId, req.params.productId]);
     res.json({ message: 'Removed from cart' });
   } catch (err) {
@@ -68,6 +86,9 @@ router.delete('/cart/:productId', authenticate, authorize('BUYER'), async (req: 
 
 router.get('/wishlist', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      return res.json({ items: demoWishlist.filter((w) => w.userId === req.user!.userId) });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT wi.*, p.name, p.pricePerUnit, p.unit, fp.id AS farmerId, fp.farmName, fp.district
        FROM WishlistItems wi
@@ -97,6 +118,16 @@ router.get('/wishlist', authenticate, authorize('BUYER'), async (req: AuthReques
 router.post('/wishlist', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
     const { productId } = req.body;
+    if (!isDbReady) {
+      const idx = demoWishlist.findIndex((w) => w.userId === req.user!.userId && w.productId === productId);
+      if (idx >= 0) {
+        demoWishlist.splice(idx, 1);
+        return res.json({ wished: false });
+      }
+      const product = demoProducts.find((p) => p.id === productId);
+      if (product) demoWishlist.unshift({ id: crypto.randomUUID(), userId: req.user!.userId, productId, product });
+      return res.status(201).json({ wished: true });
+    }
     const existing = await query<RowDataPacket[]>(
       `SELECT id FROM WishlistItems WHERE userId = ? AND productId = ? LIMIT 1`,
       [req.user!.userId, productId]
@@ -114,6 +145,10 @@ router.post('/wishlist', authenticate, authorize('BUYER'), async (req: AuthReque
 
 router.get('/group-buys', async (_req, res, next) => {
   try {
+    if (!isDbReady) {
+      const pools = demoProducts.flatMap((p) => p.groupBuys || []);
+      return res.json({ pools });
+    }
     const pools = await query<RowDataPacket[]>(
       `SELECT gb.*, p.name AS productName FROM GroupBuyPools gb JOIN Products p ON p.id = gb.productId WHERE gb.status IN ('OPEN', 'TARGET_MET') ORDER BY gb.closesAt ASC`
     );
@@ -127,6 +162,14 @@ router.post('/group-buys/:poolId/join', authenticate, authorize('BUYER'), async 
   try {
     const qty = Number(req.body.quantity);
     if (!qty || qty <= 0) throw new AppError('Valid quantity required', 400);
+
+    if (!isDbReady) {
+      const pool = demoProducts.flatMap((p) => p.groupBuys || []).find((g: any) => g.id === req.params.poolId);
+      if (!pool) throw new AppError('Group buy pool not found', 404);
+      pool.currentQty += qty;
+      if (pool.currentQty >= pool.targetQty) pool.status = 'TARGET_MET';
+      return res.json({ pool });
+    }
 
     const pools = await query<RowDataPacket[]>(`SELECT * FROM GroupBuyPools WHERE id = ? LIMIT 1`, [req.params.poolId]);
     if (!pools[0] || pools[0].status === 'CLOSED') throw new AppError('Group buy pool is closed', 400);

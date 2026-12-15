@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { RowDataPacket } from 'mysql2/promise';
 import { query, execute, parseJson, isDbReady } from '../config/db';
-import { demoFarmers, demoProducts } from '../data/demoStore';
+import { demoFarmers, demoProducts, demoOrders, demoOffers } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -69,6 +69,25 @@ router.get('/', async (req, res, next) => {
 router.get('/dashboard/stats', authenticate, authorize('FARMER'), async (req: AuthRequest, res, next) => {
   try {
     const farmerId = req.user!.farmerProfileId!;
+    if (!isDbReady) {
+      const fProds = demoProducts.filter((p) => p.farmerId === farmerId);
+      const fOrders = demoOrders.filter((o) => o.farmerId === farmerId);
+      const fOffers = demoOffers.filter((o) => o.farmerId === farmerId && ['PENDING', 'COUNTERED'].includes(o.status));
+      const totalRevenue = fOrders.filter((o) => o.status !== 'CANCELLED').reduce((acc, o) => acc + Number(o.subtotal), 0);
+      return res.json({
+        stats: {
+          productsCount: fProds.length,
+          totalOrders: fOrders.length,
+          activeOrdersCount: fOrders.filter((o) => !['DELIVERED', 'PAYMENT_COMPLETED', 'CANCELLED'].includes(o.status)).length,
+          completedOrdersCount: fOrders.filter((o) => ['DELIVERED', 'PAYMENT_COMPLETED'].includes(o.status)).length,
+          pendingOffers: fOffers.length,
+          totalRevenue,
+        },
+        revenueChart: [{ month: 'Current', revenue: totalRevenue }],
+        recentOrders: fOrders.slice(0, 6),
+        recentReviews: [],
+      });
+    }
     const [prodCountRows, orders, offersRows, reviews] = await Promise.all([
       query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM Products WHERE farmerId = ?`, [farmerId]),
       query<RowDataPacket[]>(
@@ -119,6 +138,14 @@ router.get('/dashboard/stats', authenticate, authorize('FARMER'), async (req: Au
 router.post('/verification', authenticate, authorize('FARMER'), async (req: AuthRequest, res, next) => {
   try {
     const { verificationDocUrl } = req.body;
+    if (!isDbReady) {
+      const f = demoFarmers.find((item) => item.id === req.user!.farmerProfileId);
+      if (f) {
+        f.verificationDocUrl = verificationDocUrl || 'https://kisankart.in/docs/farmer-verification.pdf';
+        f.verificationStatus = 'PENDING';
+      }
+      return res.json({ farmer: f });
+    }
     await execute(
       `UPDATE FarmerProfiles SET verificationDocUrl = ?, verificationStatus = 'PENDING' WHERE id = ?`,
       [verificationDocUrl || 'https://kisankart.in/docs/farmer-verification.pdf', req.user!.farmerProfileId!]

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
-import { execute } from '../config/db';
+import { execute, isDbReady } from '../config/db';
+import { demoNotifications } from '../data/demoStore';
 import { getIO } from '../config/socket';
 
 export async function createNotification(params: {
@@ -11,11 +12,24 @@ export async function createNotification(params: {
 }) {
   const id = crypto.randomUUID();
   const createdAt = new Date();
-  await execute(
-    `INSERT INTO Notifications (id, userId, title, message, type, link, isRead, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, FALSE, ?)`,
-    [id, params.userId, params.title, params.message, params.type, params.link || null, createdAt]
-  );
+  if (isDbReady) {
+    await execute(
+      `INSERT INTO Notifications (id, userId, title, message, type, link, isRead, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, FALSE, ?)`,
+      [id, params.userId, params.title, params.message, params.type, params.link || null, createdAt]
+    );
+  } else {
+    demoNotifications.unshift({
+      id,
+      userId: params.userId,
+      title: params.title,
+      message: params.message,
+      type: params.type,
+      link: params.link || null,
+      isRead: false,
+      createdAt: createdAt.toISOString(),
+    });
+  }
 
   const notification = {
     id,

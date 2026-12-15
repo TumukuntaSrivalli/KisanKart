@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute } from '../config/db';
+import { query, execute, isDbReady } from '../config/db';
+import { demoRequirements } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -10,6 +11,12 @@ const router = Router();
 router.get('/', async (req, res, next) => {
   try {
     const { status, district } = req.query;
+    if (!isDbReady) {
+      let list = [...demoRequirements];
+      if (status && status !== 'ALL') list = list.filter((r) => r.status === String(status));
+      if (district && district !== 'ALL') list = list.filter((r) => r.deliveryDistrict === String(district));
+      return res.json({ requirements: list });
+    }
     let sql = `
       SELECT r.*, bp.businessName, u.fullName AS buyerName, c.name AS categoryName,
              (SELECT COUNT(*) FROM Offers o WHERE o.requirementId = r.id) AS offersCount
@@ -51,6 +58,28 @@ router.post('/', authenticate, authorize('BUYER'), async (req: AuthRequest, res,
     }
 
     const id = crypto.randomUUID();
+    if (!isDbReady) {
+      const created = {
+        id,
+        buyerId: req.user!.buyerProfileId || 'buyer-1',
+        categoryId: categoryId || null,
+        title,
+        productName,
+        quantityNeeded: Number(quantityNeeded),
+        unit,
+        preferredMaxPrice: preferredMaxPrice ? Number(preferredMaxPrice) : null,
+        requiredByDate,
+        deliveryDistrict,
+        deliveryAddress: deliveryAddress || deliveryDistrict,
+        notes: notes || null,
+        status: 'OPEN',
+        createdAt: new Date().toISOString(),
+        buyer: { id: 'buyer-1', businessName: 'FreshMart Supermarkets Pvt Ltd', user: { fullName: 'Karthikeya Varma' } },
+        offers: [],
+      };
+      demoRequirements.unshift(created);
+      return res.status(201).json({ requirement: created });
+    }
     await execute(
       `INSERT INTO BuyerRequirements (id, buyerId, categoryId, title, productName, quantityNeeded, unit, preferredMaxPrice, requiredByDate, deliveryDistrict, deliveryAddress, notes, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')`,

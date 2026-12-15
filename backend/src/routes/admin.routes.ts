@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { RowDataPacket } from 'mysql2/promise';
 import { query, execute, isDbReady } from '../config/db';
-import { demoFarmers, demoProducts } from '../data/demoStore';
+import { demoFarmers, demoProducts, demoOrders, demoComplaints, demoUsers } from '../data/demoStore';
 import { authenticate, authorize } from '../middleware/auth';
 
 const router = Router();
@@ -39,6 +39,26 @@ router.get('/public-stats', async (_req, res, next) => {
 
 router.get('/dashboard', authenticate, authorize('ADMIN'), async (_req, res, next) => {
   try {
+    if (!isDbReady) {
+      const gmv = demoOrders.reduce((acc, o) => acc + Number(o.totalAmount), 0);
+      return res.json({
+        stats: {
+          totalFarmers: demoFarmers.length,
+          totalBuyers: 28,
+          totalProducts: demoProducts.length,
+          totalOrders: demoOrders.length,
+          pendingVerifications: demoFarmers.filter((f) => f.verificationStatus === 'PENDING').length,
+          openComplaints: demoComplaints.filter((c) => ['OPEN', 'IN_REVIEW'].includes(c.status)).length,
+          gmv,
+        },
+        districtChart: [
+          { district: 'Hyderabad', value: gmv },
+          { district: 'Rangareddy', value: 13200 },
+          { district: 'Sangareddy', value: 17300 },
+        ],
+        recentOrders: demoOrders.slice(0, 8),
+      });
+    }
     const [farmers, buyers, products, orders, pendingVerif, openComplaints] = await Promise.all([
       query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM FarmerProfiles`),
       query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM BuyerProfiles`),
@@ -76,6 +96,10 @@ router.get('/dashboard', authenticate, authorize('ADMIN'), async (_req, res, nex
 router.get('/users', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const { role } = req.query;
+    if (!isDbReady) {
+      const list = role && role !== 'ALL' ? demoUsers.filter((u) => u.role === String(role)) : demoUsers;
+      return res.json({ users: list });
+    }
     let sql = `
       SELECT u.id, u.email, u.fullName, u.phone, u.role, u.status, u.createdAt,
              fp.id AS farmerId, fp.farmName, fp.verificationStatus AS farmerVerif,
@@ -112,6 +136,11 @@ router.get('/users', authenticate, authorize('ADMIN'), async (req, res, next) =>
 
 router.patch('/users/:id/status', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
+    if (!isDbReady) {
+      const u = demoUsers.find((item) => item.id === req.params.id);
+      if (u) u.status = req.body.status;
+      return res.json({ message: 'User status updated' });
+    }
     await execute(`UPDATE Users SET status = ? WHERE id = ?`, [req.body.status, req.params.id]);
     res.json({ message: 'User status updated' });
   } catch (err) {
@@ -121,6 +150,11 @@ router.patch('/users/:id/status', authenticate, authorize('ADMIN'), async (req, 
 
 router.patch('/farmers/:farmerId/verification', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
+    if (!isDbReady) {
+      const f = demoFarmers.find((item) => item.id === req.params.farmerId);
+      if (f) f.verificationStatus = req.body.verificationStatus;
+      return res.json({ message: 'Farmer verification updated' });
+    }
     await execute(`UPDATE FarmerProfiles SET verificationStatus = ? WHERE id = ?`, [req.body.verificationStatus, req.params.farmerId]);
     res.json({ message: 'Farmer verification updated' });
   } catch (err) {

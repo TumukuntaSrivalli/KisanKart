@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
 import { query, execute, withTransaction, parseJson, isDbReady } from '../config/db';
-import { demoProducts } from '../data/demoStore';
+import { demoProducts, demoCategories, demoFarmers } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -148,6 +148,9 @@ router.get('/', async (req, res, next) => {
 // Farmer's own listings
 router.get('/my/listings', authenticate, authorize('FARMER'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      return res.json({ products: demoProducts.filter((p) => p.farmerId === req.user!.farmerProfileId) });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT p.*, c.name AS categoryName, c.slug AS categorySlug,
               fp.farmName, fp.district AS farmerDistrict, fp.verificationStatus, fp.ratingAvg,
@@ -259,6 +262,40 @@ router.post('/', authenticate, authorize('FARMER'), async (req: AuthRequest, res
       ? imageUrls
       : ['https://images.unsplash.com/photo-1542838132-92c53300491e?w=800&q=80'];
 
+    if (!isDbReady) {
+      const cat = demoCategories.find((c) => c.id === categoryId) || demoCategories[0];
+      const farmer = demoFarmers.find((f) => f.id === farmerId) || demoFarmers[0];
+      const created = {
+        id: productId,
+        farmerId,
+        categoryId,
+        name,
+        description,
+        pricePerUnit: Number(pricePerUnit),
+        unit,
+        availableQty: Number(availableQty),
+        minOrderQty: Number(minOrderQty),
+        qualityGrade,
+        harvestDate: new Date(harvestDate).toISOString(),
+        availabilityDate: new Date().toISOString(),
+        seasonMonths,
+        state: 'Telangana',
+        district,
+        location: location || district,
+        status: 'ACTIVE',
+        isOrganic: Boolean(isOrganic),
+        createdAt: new Date().toISOString(),
+        category: { id: cat.id, name: cat.name, slug: cat.slug },
+        images: imgs.map((url: string, idx: number) => ({ id: `img-${idx}`, url, isPrimary: idx === 0 })),
+        batches: [{ id: `b-${Date.now()}`, batchCode: resolvedBatchCode, harvestDate, quantity: Number(availableQty), unit, qualityGrade }],
+        farmer,
+        reviews: [],
+        groupBuys: [],
+      };
+      demoProducts.unshift(created);
+      return res.status(201).json({ product: created });
+    }
+
     await withTransaction(async (conn) => {
       await conn.execute(
         `INSERT INTO Products (id, farmerId, categoryId, name, description, pricePerUnit, unit, availableQty, minOrderQty, qualityGrade, harvestDate, availabilityDate, seasonMonths, district, location, isOrganic)
@@ -306,6 +343,12 @@ router.post('/', authenticate, authorize('FARMER'), async (req: AuthRequest, res
 // Farmer / Admin: Update Product
 router.patch('/:id', authenticate, authorize('FARMER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const prod = demoProducts.find((p) => p.id === req.params.id);
+      if (!prod) throw new AppError('Product not found', 404);
+      Object.assign(prod, req.body);
+      return res.json({ message: 'Product updated' });
+    }
     const existing = await query<RowDataPacket[]>(`SELECT * FROM Products WHERE id = ? LIMIT 1`, [req.params.id]);
     if (!existing[0]) throw new AppError('Product not found', 404);
     if (req.user!.role === 'FARMER' && existing[0].farmerId !== req.user!.farmerProfileId) {
@@ -343,6 +386,11 @@ router.patch('/:id', authenticate, authorize('FARMER', 'ADMIN'), async (req: Aut
 // Farmer / Admin: Delete Product
 router.delete('/:id', authenticate, authorize('FARMER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const idx = demoProducts.findIndex((p) => p.id === req.params.id);
+      if (idx >= 0) demoProducts.splice(idx, 1);
+      return res.json({ message: 'Product deleted' });
+    }
     const existing = await query<RowDataPacket[]>(`SELECT farmerId FROM Products WHERE id = ? LIMIT 1`, [req.params.id]);
     if (!existing[0]) throw new AppError('Product not found', 404);
     if (req.user!.role === 'FARMER' && existing[0].farmerId !== req.user!.farmerProfileId) {

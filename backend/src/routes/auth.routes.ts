@@ -70,6 +70,28 @@ router.post('/register', async (req, res, next) => {
     }
 
     const normalizedEmail = String(email).toLowerCase().trim();
+    if (!isDbReady) {
+      if (demoUsers.some((u) => u.email === normalizedEmail)) {
+        throw new AppError('An account with this email already exists', 409);
+      }
+      const userId = crypto.randomUUID();
+      const newUser: any = {
+        id: userId,
+        email: normalizedEmail,
+        fullName,
+        phone,
+        role,
+        status: 'ACTIVE',
+        language,
+        farmerProfile: role === 'FARMER' ? { id: `farmer-${Date.now()}`, userId, farmName: farmName || `${fullName}'s Farm`, district: district || 'Rangareddy', state, address: address || 'Telangana', primaryCrops, verificationStatus: 'PENDING', ratingAvg: 5, ratingCount: 0, user: { id: userId, fullName, phone } } : null,
+        buyerProfile: role === 'BUYER' ? { id: `buyer-${Date.now()}`, userId, businessName: businessName || `${fullName} Enterprises`, businessType, gstNumber, state, district: district || 'Hyderabad', city, address: address || 'Hyderabad', verificationStatus: 'VERIFIED' } : null,
+        deliveryProfile: role === 'DELIVERY_MANAGER' ? { id: `del-${Date.now()}`, userId, vehicleType, vehicleNumber, serviceAreas: [district || 'Hyderabad'], isAvailable: true, activeCount: 0, completedCount: 0 } : null,
+      };
+      demoUsers.push(newUser);
+      const token = signToken({ userId, email: normalizedEmail, role: role as UserRole });
+      return res.status(201).json({ token, user: newUser });
+    }
+
     const existing = await query<RowDataPacket[]>(`SELECT id FROM Users WHERE email = ? LIMIT 1`, [normalizedEmail]);
     if (existing.length > 0) {
       throw new AppError('An account with this email already exists', 409);

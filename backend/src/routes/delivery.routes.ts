@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, parseJson } from '../config/db';
+import { query, execute, parseJson, isDbReady } from '../config/db';
+import { demoDeliveries, demoOrders } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
@@ -10,6 +11,11 @@ const router = Router();
 
 router.get('/', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (_req, res, next) => {
   try {
+    if (!isDbReady) {
+      const assignedIds = new Set(demoDeliveries.map((d) => d.orderId));
+      const readyOrders = demoOrders.filter((o) => !assignedIds.has(o.id) && ['FARMER_ACCEPTED', 'PREPARING_PRODUCTS', 'READY_FOR_PICKUP'].includes(o.status));
+      return res.json({ deliveries: demoDeliveries, readyOrders, partners: [] });
+    }
     const [deliveries, readyOrders, partners] = await Promise.all([
       query<RowDataPacket[]>(
         `SELECT d.*, o.orderNumber, o.deliveryDistrict, bp.businessName, fp.farmName
@@ -53,6 +59,23 @@ router.get('/', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (_re
 
 router.post('/assign/:orderId', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const ord = demoOrders.find((o) => o.id === req.params.orderId);
+      if (!ord) throw new AppError('Order not found', 404);
+      const { partnerName = 'Vikram Goud', partnerPhone = '+91 98490 77889' } = req.body;
+      demoDeliveries.unshift({
+        id: crypto.randomUUID(),
+        orderId: ord.id,
+        partnerName,
+        partnerPhone,
+        pickupAddress: 'Telangana Farm Hub',
+        deliveryAddress: ord.deliveryAddress,
+        status: 'ASSIGNED',
+        trackingNotes: [],
+        order: { orderNumber: ord.orderNumber, deliveryDistrict: ord.deliveryDistrict, buyer: ord.buyer, farmer: ord.farmer },
+      });
+      return res.status(201).json({ message: 'Delivery assigned' });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT o.*, fp.address AS farmerAddress, bp.userId AS buyerUserId
        FROM Orders o
@@ -91,6 +114,14 @@ router.post('/assign/:orderId', authenticate, authorize('DELIVERY_MANAGER', 'ADM
 router.patch('/:id', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (req, res, next) => {
   try {
     const { status, estimatedDate, proofOfDeliveryUrl, issueReport, note } = req.body;
+    if (!isDbReady) {
+      const d = demoDeliveries.find((item) => item.id === req.params.id);
+      if (!d) throw new AppError('Delivery record not found', 404);
+      if (status) d.status = status;
+      if (issueReport !== undefined) d.issueReport = issueReport;
+      if (proofOfDeliveryUrl) d.proofOfDeliveryUrl = proofOfDeliveryUrl;
+      return res.json({ message: 'Delivery updated' });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT d.*, o.orderNumber, o.statusTimeline, bp.userId AS buyerUserId
        FROM Deliveries d

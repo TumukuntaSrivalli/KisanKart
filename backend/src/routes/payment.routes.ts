@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, parseJson } from '../config/db';
+import { query, execute, parseJson, isDbReady } from '../config/db';
+import { demoInvoices, demoOrders } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -36,6 +37,15 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
 router.post('/:orderId/pay', authenticate, authorize('BUYER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
     const { method = 'UPI', simulateFail = false } = req.body;
+    if (!isDbReady) {
+      const ord = demoOrders.find((o) => o.id === req.params.orderId);
+      if (!ord) throw new AppError('Order not found', 404);
+      if (ord.payment) {
+        ord.payment.status = 'COMPLETED';
+        ord.payment.method = method;
+      }
+      return res.json({ message: 'Payment completed' });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT py.*, o.status AS orderStatus, o.statusTimeline FROM Payments py JOIN Orders o ON o.id = py.orderId WHERE py.orderId = ? LIMIT 1`,
       [req.params.orderId]
@@ -67,6 +77,9 @@ router.post('/:orderId/pay', authenticate, authorize('BUYER', 'ADMIN'), async (r
 
 router.get('/invoices', authenticate, async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      return res.json({ invoices: demoInvoices });
+    }
     let sql = `
       SELECT inv.*, o.orderNumber, o.status AS orderStatus
       FROM Invoices inv

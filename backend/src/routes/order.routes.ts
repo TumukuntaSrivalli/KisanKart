@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
-import { query, execute, withTransaction, parseJson } from '../config/db';
+import { query, execute, withTransaction, parseJson, isDbReady } from '../config/db';
+import { demoOrders, demoOffers, demoRequirements, demoWishlist, demoCart, demoProducts, demoInvoices, demoUsers } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
@@ -11,6 +12,22 @@ const router = Router();
 router.get('/buyer/stats', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
     const buyerId = req.user!.buyerProfileId!;
+    if (!isDbReady) {
+      const bOrders = demoOrders.filter((o) => o.buyerId === buyerId);
+      const totalSpent = bOrders.filter((o) => o.status !== 'CANCELLED').reduce((acc, o) => acc + Number(o.totalAmount), 0);
+      return res.json({
+        stats: {
+          totalOrders: bOrders.length,
+          activeOrders: bOrders.filter((o) => !['DELIVERED', 'PAYMENT_COMPLETED', 'CANCELLED'].includes(o.status)).length,
+          totalSpent,
+          activeOffers: demoOffers.filter((o) => o.buyerId === buyerId).length,
+          openRequirements: demoRequirements.filter((r) => r.buyerId === buyerId && r.status === 'OPEN').length,
+          wishlistCount: demoWishlist.filter((w) => w.userId === req.user!.userId).length,
+        },
+        spendingChart: [{ month: 'Current', spent: totalSpent }],
+        recentOrders: bOrders.slice(0, 6),
+      });
+    }
     const [orders, offersRows, reqRows, wishRows] = await Promise.all([
       query<RowDataPacket[]>(
         `SELECT o.*, fp.farmName FROM Orders o JOIN FarmerProfiles fp ON fp.id = o.farmerId WHERE o.buyerId = ? ORDER BY o.createdAt DESC`,
@@ -51,6 +68,13 @@ router.get('/buyer/stats', authenticate, authorize('BUYER'), async (req: AuthReq
 
 router.get('/', authenticate, async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      let list = [...demoOrders];
+      if (req.user!.role === 'BUYER') list = list.filter((o) => o.buyerId === req.user!.buyerProfileId);
+      else if (req.user!.role === 'FARMER') list = list.filter((o) => o.farmerId === req.user!.farmerProfileId);
+      if (req.query.status && req.query.status !== 'ALL') list = list.filter((o) => o.status === String(req.query.status));
+      return res.json({ orders: list });
+    }
     let sql = `
       SELECT o.*, bp.businessName, fp.farmName,
              py.status AS paymentStatus, py.method AS paymentMethod, py.transactionId,
@@ -113,6 +137,61 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
 router.post('/checkout', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
     const buyerId = req.user!.buyerProfileId!;
+    if (!isDbReady) {
+      const { paymentMethod = 'UPI', deliveryAddress = 'Hyderabad, Telangana', deliveryDistrict = 'Hyderabad' } = req.body;
+      const myCart = demoCart.filter((c) => c.userId === req.user!.userId);
+      if (myCart.length === 0) throw new AppError('Your cart is empty', 400);
+      const buyerUser = demoUsers.find((u) => u.id === req.user!.userId);
+      const created = [];
+      for (const item of myCart) {
+        const prod = demoProducts.find((p) => p.id === item.productId);
+        if (!prod) continue;
+        const subtotal = prod.pricePerUnit * item.quantity;
+        const totalAmount = subtotal + 350 + Math.round(subtotal * 0.02);
+        const orderNumber = `KK-ORD-${Date.now().toString().slice(-5)}`;
+        const ord = {
+          id: crypto.randomUUID(),
+          orderNumber,
+          buyerId,
+          farmerId: prod.farmerId,
+          status: 'ORDER_PLACED',
+          subtotal,
+          deliveryFee: 350,
+          platformFee: Math.round(subtotal * 0.02),
+          totalAmount,
+          deliveryAddress,
+          deliveryDistrict,
+          createdAt: new Date().toISOString(),
+          statusTimeline: [{ status: 'ORDER_PLACED', timestamp: new Date().toISOString(), note: 'Order placed via checkout' }],
+          buyer: { id: buyerId, businessName: buyerUser?.buyerProfile?.businessName || 'Buyer' },
+          farmer: { id: prod.farmerId, farmName: prod.farmer?.farmName || 'Farmer' },
+          payment: { status: paymentMethod === 'CASH_ON_DELIVERY' ? 'PENDING' : 'COMPLETED', method: paymentMethod, transactionId: `TXN-KK-${Date.now()}` },
+          items: [{ id: crypto.randomUUID(), productId: prod.id, productName: prod.name, quantity: item.quantity, unit: prod.unit, unitPrice: prod.pricePerUnit, totalPrice: subtotal }],
+        };
+        demoOrders.unshift(ord);
+        demoInvoices.unshift({
+          id: crypto.randomUUID(),
+          orderId: ord.id,
+          invoiceNumber: `INV-KK-${Date.now().toString().slice(-5)}`,
+          issuedAt: new Date().toISOString(),
+          subtotal,
+          deliveryFee: 350,
+          taxAmount: 0,
+          totalAmount,
+          buyerName: ord.buyer.businessName,
+          buyerAddress: deliveryAddress,
+          farmerName: ord.farmer.farmName,
+          farmerAddress: 'Telangana',
+          lineItems: [{ name: prod.name, quantity: item.quantity, unit: prod.unit, unitPrice: prod.pricePerUnit, totalPrice: subtotal }],
+          order: { orderNumber, status: 'ORDER_PLACED' },
+        });
+        created.push(ord);
+      }
+      for (let i = demoCart.length - 1; i >= 0; i--) {
+        if (demoCart[i].userId === req.user!.userId) demoCart.splice(i, 1);
+      }
+      return res.status(201).json({ checkoutGroupId: `GRP-${Date.now()}`, orders: created });
+    }
     const buyerRows = await query<RowDataPacket[]>(`SELECT * FROM BuyerProfiles WHERE id = ? LIMIT 1`, [buyerId]);
     const buyer = buyerRows[0];
     if (!buyer) throw new AppError('Buyer profile not found', 404);
@@ -232,6 +311,13 @@ router.post('/checkout', authenticate, authorize('BUYER'), async (req: AuthReque
 router.patch('/:id/status', authenticate, authorize('FARMER', 'DELIVERY_MANAGER', 'ADMIN'), async (req: AuthRequest, res, next) => {
   try {
     const { status, note } = req.body;
+    if (!isDbReady) {
+      const ord = demoOrders.find((o) => o.id === req.params.id);
+      if (!ord) throw new AppError('Order not found', 404);
+      ord.status = status;
+      ord.statusTimeline.push({ status, timestamp: new Date().toISOString(), note: note || `Updated by ${req.user!.role}` });
+      return res.json({ message: 'Order status updated', status });
+    }
     const rows = await query<RowDataPacket[]>(
       `SELECT o.*, bp.userId AS buyerUserId FROM Orders o JOIN BuyerProfiles bp ON bp.id = o.buyerId WHERE o.id = ? LIMIT 1`,
       [req.params.id]
@@ -261,6 +347,15 @@ router.patch('/:id/status', authenticate, authorize('FARMER', 'DELIVERY_MANAGER'
 
 router.post('/:id/reorder', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
   try {
+    if (!isDbReady) {
+      const ord = demoOrders.find((o) => o.id === req.params.id);
+      if (!ord) throw new AppError('Order not found', 404);
+      for (const it of ord.items || []) {
+        const prod = demoProducts.find((p) => p.id === it.productId);
+        if (prod) demoCart.unshift({ id: crypto.randomUUID(), userId: req.user!.userId, productId: prod.id, quantity: it.quantity, product: prod });
+      }
+      return res.json({ message: 'Items added to cart for reorder' });
+    }
     const orders = await query<RowDataPacket[]>(`SELECT id, buyerId FROM Orders WHERE id = ? LIMIT 1`, [req.params.id]);
     if (!orders[0] || orders[0].buyerId !== req.user!.buyerProfileId) throw new AppError('Order not found', 404);
 
