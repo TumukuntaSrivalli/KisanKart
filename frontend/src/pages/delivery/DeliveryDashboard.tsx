@@ -3,16 +3,18 @@ import { Truck, CheckCircle2, AlertTriangle, MapPin } from 'lucide-react';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
-
-const sidebarItems: SidebarItem[] = [
-  { label: 'Delivery Operations', to: '/delivery', icon: Truck },
-];
+import { useLanguage } from '../../context/LanguageContext';
 
 export const DeliveryDashboard: React.FC = () => {
   const { user } = useAuth();
+  const { t, tStatus } = useLanguage();
   const [deliveries, setDeliveries] = useState<any[]>([]);
   const [readyOrders, setReadyOrders] = useState<any[]>([]);
   const [toast, setToast] = useState('');
+
+  const sidebarItems: SidebarItem[] = [
+    { label: t('deliveryOps'), to: '/delivery', icon: Truck },
+  ];
 
   const loadData = async () => {
     const { data } = await api.get('/deliveries');
@@ -54,7 +56,7 @@ export const DeliveryDashboard: React.FC = () => {
 
   return (
     <DashboardLayout
-      title="Delivery Manager"
+      title={t('deliveryDashTitle')}
       subtitle={user?.deliveryProfile?.vehicleType || user?.fullName}
       items={sidebarItems}
     >
@@ -67,38 +69,37 @@ export const DeliveryDashboard: React.FC = () => {
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="card p-5">
-            <p className="text-xs text-slate-500">Awaiting Partner Assignment</p>
+            <p className="text-xs text-slate-500">{t('awaitingAssignment')}</p>
             <p className="mt-1 font-display text-2xl font-extrabold text-harvest-600">{readyOrders.length}</p>
           </div>
           <div className="card p-5">
-            <p className="text-xs text-slate-500">Active Deliveries</p>
+            <p className="text-xs text-slate-500">{t('activeDeliveries')}</p>
             <p className="mt-1 font-display text-2xl font-extrabold text-forest-700">
               {deliveries.filter((d) => d.status !== 'DELIVERED').length}
             </p>
           </div>
           <div className="card p-5">
-            <p className="text-xs text-slate-500">Completed Deliveries</p>
+            <p className="text-xs text-slate-500">{t('completedDeliveries')}</p>
             <p className="mt-1 font-display text-2xl font-extrabold text-slate-900">
               {deliveries.filter((d) => d.status === 'DELIVERED').length}
             </p>
           </div>
         </div>
 
-        {/* Orders Ready for Assignment */}
         {readyOrders.length > 0 && (
           <div className="card p-6">
-            <h2 className="font-display text-lg font-bold text-slate-900">Confirmed Orders Awaiting Pickup</h2>
+            <h2 className="font-display text-lg font-bold text-slate-900">{t('confirmedAwaitingPickup')}</h2>
             <div className="mt-4 space-y-3">
               {readyOrders.map((o) => (
                 <div key={o.id} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
                   <div>
                     <p className="font-display font-bold text-slate-900">{o.orderNumber}</p>
                     <p className="text-xs text-slate-500">
-                      Pickup: {o.farmer?.farmName} ({o.farmer?.district}) → Drop: {o.buyer?.businessName} ({o.deliveryDistrict})
+                      {o.farmer?.farmName} ({o.farmer?.district}) → {o.buyer?.businessName} ({o.deliveryDistrict})
                     </p>
                   </div>
                   <button onClick={() => assignOrder(o.id)} className="btn-primary py-1.5 text-xs">
-                    Assign & Schedule Pickup
+                    {t('assignSchedulePickup')}
                   </button>
                 </div>
               ))}
@@ -106,9 +107,8 @@ export const DeliveryDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Active & History Deliveries */}
         <div className="space-y-4">
-          <h2 className="font-display text-xl font-bold text-slate-900">Assigned Deliveries</h2>
+          <h2 className="font-display text-xl font-bold text-slate-900">{t('assignedDeliveries')}</h2>
           {deliveries.map((d) => (
             <div key={d.id} className="card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -118,33 +118,33 @@ export const DeliveryDashboard: React.FC = () => {
                   </p>
                   <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
                     <MapPin className="h-3.5 w-3.5 text-forest-600" />
-                    <strong>From:</strong> {d.pickupAddress}
+                    {d.pickupAddress}
                   </p>
                   <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600">
                     <MapPin className="h-3.5 w-3.5 text-harvest-600" />
-                    <strong>To:</strong> {d.deliveryAddress}
+                    {d.deliveryAddress}
                   </p>
                 </div>
                 <span className="rounded-full bg-forest-100 px-3 py-1 text-xs font-bold text-forest-700">
-                  {d.status.replace(/_/g, ' ')}
+                  {tStatus(d.status)}
                 </span>
               </div>
 
               {d.issueReport && (
                 <div className="mt-3 rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">
-                  Issue Reported: {d.issueReport}
+                  {d.issueReport}
                 </div>
               )}
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {d.status === 'ASSIGNED' && (
                   <button onClick={() => updateDelivery(d.id, { status: 'PICKED_UP' })} className="btn-primary py-1.5 text-xs">
-                    Mark Picked Up
+                    {t('markPickedUp')}
                   </button>
                 )}
                 {d.status === 'PICKED_UP' && (
                   <button onClick={() => updateDelivery(d.id, { status: 'OUT_FOR_DELIVERY' })} className="btn-harvest py-1.5 text-xs">
-                    Out for Delivery
+                    {t('outForDelivery')}
                   </button>
                 )}
                 {['OUT_FOR_DELIVERY', 'IN_TRANSIT', 'PICKED_UP'].includes(d.status) && (
@@ -157,7 +157,7 @@ export const DeliveryDashboard: React.FC = () => {
                     }
                     className="btn-primary py-1.5 text-xs"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Delivered + POD
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {t('confirmDeliveredPod')}
                   </button>
                 )}
                 {d.status !== 'DELIVERED' && (
@@ -170,7 +170,7 @@ export const DeliveryDashboard: React.FC = () => {
                     }
                     className="btn-secondary py-1.5 text-xs text-amber-700"
                   >
-                    <AlertTriangle className="h-3.5 w-3.5" /> Report Delay / Damage
+                    <AlertTriangle className="h-3.5 w-3.5" /> {t('reportDelayDamage')}
                   </button>
                 )}
               </div>

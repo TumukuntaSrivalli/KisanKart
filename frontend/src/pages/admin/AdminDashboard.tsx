@@ -12,16 +12,11 @@ import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
 import { api } from '../../api/client';
 import { Category } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-
-const sidebarItems: SidebarItem[] = [
-  { label: 'Platform Overview', to: '/admin', icon: LayoutDashboard },
-  { label: 'Users & Verification', to: '/admin/users', icon: Users },
-  { label: 'Categories', to: '/admin/categories', icon: Tags },
-  { label: 'Disputes & Complaints', to: '/admin/complaints', icon: AlertTriangle },
-];
+import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminDashboard: React.FC = () => {
   const { user } = useAuth();
+  const { t, tCategory, tStatus } = useLanguage();
   const [stats, setStats] = useState<any>({});
   const [districtChart, setDistrictChart] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -29,6 +24,13 @@ export const AdminDashboard: React.FC = () => {
   const [complaints, setComplaints] = useState<any[]>([]);
   const [catName, setCatName] = useState('');
   const [toast, setToast] = useState('');
+
+  const sidebarItems: SidebarItem[] = [
+    { label: t('platformOverview'), to: '/admin', icon: LayoutDashboard },
+    { label: t('usersVerification'), to: '/admin/users', icon: Users },
+    { label: t('categoriesTab'), to: '/admin/categories', icon: Tags },
+    { label: t('disputesComplaints'), to: '/admin/complaints', icon: AlertTriangle },
+  ];
 
   const loadAll = async () => {
     const [dash, usr, cat, comp] = await Promise.all([
@@ -54,7 +56,7 @@ export const AdminDashboard: React.FC = () => {
   };
 
   return (
-    <DashboardLayout title="Admin Control Center" subtitle={user?.fullName} items={sidebarItems}>
+    <DashboardLayout title={t('adminDashTitle')} subtitle={user?.fullName} items={sidebarItems}>
       {toast && (
         <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
           {toast}
@@ -68,10 +70,10 @@ export const AdminDashboard: React.FC = () => {
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  { label: 'Total GMV', value: `₹${(stats.gmv || 0).toLocaleString('en-IN')}` },
-                  { label: 'Farmers / Buyers', value: `${stats.totalFarmers || 0} / ${stats.totalBuyers || 0}` },
-                  { label: 'Pending Verifications', value: stats.pendingVerifications || 0 },
-                  { label: 'Open Disputes', value: stats.openComplaints || 0 },
+                  { label: t('totalGmv'), value: `₹${(stats.gmv || 0).toLocaleString('en-IN')}` },
+                  { label: t('farmersBuyers'), value: `${stats.totalFarmers || 0} / ${stats.totalBuyers || 0}` },
+                  { label: t('pendingVerifications'), value: stats.pendingVerifications || 0 },
+                  { label: t('openDisputes'), value: stats.openComplaints || 0 },
                 ].map((k) => (
                   <div key={k.label} className="card p-5">
                     <p className="text-xs font-medium text-slate-500">{k.label}</p>
@@ -81,7 +83,7 @@ export const AdminDashboard: React.FC = () => {
               </div>
 
               <div className="card p-6">
-                <h2 className="font-display text-lg font-bold text-slate-900">Trade Volume by Telangana District</h2>
+                <h2 className="font-display text-lg font-bold text-slate-900">{t('tradeByDistrict')}</h2>
                 <div className="mt-4 h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={districtChart}>
@@ -102,7 +104,7 @@ export const AdminDashboard: React.FC = () => {
           path="users"
           element={
             <div className="card p-4 sm:p-6">
-              <h2 className="font-display text-xl font-bold text-slate-900">Account Management & Farmer Verification</h2>
+              <h2 className="font-display text-xl font-bold text-slate-900">{t('accountMgmtTitle')}</h2>
               <div className="mt-4 space-y-3 md:hidden">
                 {users.map((u) => (
                   <div key={u.id} className="rounded-xl border border-slate-200 p-3.5">
@@ -112,11 +114,11 @@ export const AdminDashboard: React.FC = () => {
                         <p className="truncate text-xs text-slate-500">{u.email} • {u.role}</p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${u.status === 'ACTIVE' ? 'bg-forest-100 text-forest-700' : 'bg-red-100 text-red-700'}`}>
-                        {u.status}
+                        {tStatus(u.status)}
                       </span>
                     </div>
                     {u.farmerProfile && (
-                      <p className="mt-1 text-xs text-slate-600">Farm Verification: {u.farmerProfile.verificationStatus}</p>
+                      <p className="mt-1 text-xs text-slate-600">{tStatus(u.farmerProfile.verificationStatus)}</p>
                     )}
                     <div className="mt-3 flex flex-wrap gap-2">
                       {u.farmerProfile && u.farmerProfile.verificationStatus !== 'VERIFIED' && (
@@ -128,7 +130,7 @@ export const AdminDashboard: React.FC = () => {
                           }}
                           className="btn-primary py-1.5 px-3 text-xs"
                         >
-                          <ShieldCheck className="h-3.5 w-3.5" /> Verify Farm
+                          <ShieldCheck className="h-3.5 w-3.5" /> {t('verifyFarm')}
                         </button>
                       )}
                       {u.role !== 'ADMIN' && (
@@ -141,7 +143,7 @@ export const AdminDashboard: React.FC = () => {
                           }}
                           className="btn-secondary py-1.5 px-3 text-xs"
                         >
-                          {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                          {u.status === 'ACTIVE' ? t('suspend') : t('activate')}
                         </button>
                       )}
                     </div>
@@ -154,9 +156,9 @@ export const AdminDashboard: React.FC = () => {
                     <tr>
                       <th className="py-3 pr-4">User</th>
                       <th className="py-3 pr-4">Role</th>
-                      <th className="py-3 pr-4">Account</th>
-                      <th className="py-3 pr-4">Verification</th>
-                      <th className="py-3">Actions</th>
+                      <th className="py-3 pr-4">{t('statusLabel')}</th>
+                      <th className="py-3 pr-4">{t('verifiedBadge')}</th>
+                      <th className="py-3">{t('actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -169,11 +171,11 @@ export const AdminDashboard: React.FC = () => {
                         <td className="py-3 pr-4 text-xs font-bold">{u.role}</td>
                         <td className="py-3 pr-4">
                           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${u.status === 'ACTIVE' ? 'bg-forest-100 text-forest-700' : 'bg-red-100 text-red-700'}`}>
-                            {u.status}
+                            {tStatus(u.status)}
                           </span>
                         </td>
                         <td className="py-3 pr-4 text-xs">
-                          {u.farmerProfile ? u.farmerProfile.verificationStatus : 'N/A'}
+                          {u.farmerProfile ? tStatus(u.farmerProfile.verificationStatus) : 'N/A'}
                         </td>
                         <td className="py-3 flex flex-wrap gap-2">
                           {u.farmerProfile && u.farmerProfile.verificationStatus !== 'VERIFIED' && (
@@ -185,7 +187,7 @@ export const AdminDashboard: React.FC = () => {
                               }}
                               className="btn-primary py-1 px-2.5 text-xs"
                             >
-                              <ShieldCheck className="h-3.5 w-3.5" /> Verify Farm
+                              <ShieldCheck className="h-3.5 w-3.5" /> {t('verifyFarm')}
                             </button>
                           )}
                           {u.role !== 'ADMIN' && (
@@ -198,7 +200,7 @@ export const AdminDashboard: React.FC = () => {
                               }}
                               className="btn-secondary py-1 px-2.5 text-xs"
                             >
-                              {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                              {u.status === 'ACTIVE' ? t('suspend') : t('activate')}
                             </button>
                           )}
                         </td>
@@ -215,7 +217,7 @@ export const AdminDashboard: React.FC = () => {
           path="categories"
           element={
             <div className="card p-6">
-              <h2 className="font-display text-xl font-bold text-slate-900">Product Category Management</h2>
+              <h2 className="font-display text-xl font-bold text-slate-900">{t('categoryMgmtTitle')}</h2>
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -230,16 +232,16 @@ export const AdminDashboard: React.FC = () => {
                 }}
                 className="mt-4 flex gap-2"
               >
-                <input required value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="New category name" className="input max-w-xs" />
-                <button type="submit" className="btn-primary">Add Category</button>
+                <input required value={catName} onChange={(e) => setCatName(e.target.value)} placeholder={t('categoryLabel')} className="input max-w-xs" />
+                <button type="submit" className="btn-primary">{t('addCategory')}</button>
               </form>
 
               <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {categories.map((c) => (
                   <div key={c.id} className="flex items-center justify-between rounded-xl border border-slate-200 p-3.5">
                     <div>
-                      <p className="font-display font-bold text-slate-900">{c.name}</p>
-                      <p className="text-xs text-slate-500">{c._count?.products || 0} products</p>
+                      <p className="font-display font-bold text-slate-900">{tCategory(c.name)}</p>
+                      <p className="text-xs text-slate-500">{c._count?.products || 0} {t('listingsCount')}</p>
                     </div>
                   </div>
                 ))}
@@ -252,9 +254,9 @@ export const AdminDashboard: React.FC = () => {
           path="complaints"
           element={
             <div className="space-y-4">
-              <h2 className="font-display text-xl font-bold text-slate-900">Complaints & Dispute Resolution</h2>
+              <h2 className="font-display text-xl font-bold text-slate-900">{t('complaintsTitle')}</h2>
               {complaints.length === 0 ? (
-                <div className="card p-8 text-center text-sm text-slate-500">No complaints filed.</div>
+                <div className="card p-8 text-center text-sm text-slate-500">{t('noComplaints')}</div>
               ) : (
                 complaints.map((c) => (
                   <div key={c.id} className="card p-5">
@@ -262,11 +264,11 @@ export const AdminDashboard: React.FC = () => {
                       <div>
                         <p className="font-display font-bold text-slate-900">{c.subject}</p>
                         <p className="text-xs text-slate-500">
-                          Filed by: {c.filedBy?.fullName} ({c.filedBy?.role}) • Type: {c.type}
+                          {c.filedBy?.fullName} ({c.filedBy?.role}) • {c.type}
                         </p>
                         <p className="mt-2 text-sm text-slate-700">{c.description}</p>
                       </div>
-                      <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{c.status}</span>
+                      <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{tStatus(c.status)}</span>
                     </div>
                     {c.status !== 'RESOLVED' && (
                       <button
@@ -280,7 +282,7 @@ export const AdminDashboard: React.FC = () => {
                         }}
                         className="btn-primary mt-3 py-1.5 text-xs"
                       >
-                        Mark Resolved
+                        {t('markResolved')}
                       </button>
                     )}
                   </div>
