@@ -138,8 +138,8 @@ export const LandingPage: React.FC = () => {
           <div className="relative grid grid-cols-12 gap-3 sm:gap-4">
             <div className="col-span-8 overflow-hidden rounded-3xl border border-white/15 shadow-2xl">
               <img
-                src="https://images.unsplash.com/photo-1595855759920-86582396756a?w=1000&q=80"
-                alt="Fresh agricultural harvest crates from Telangana farms"
+                src="/images/hero-farm.jpg"
+                alt="Smiling Telangana farmer holding a wooden crate of fresh tomatoes and farm vegetables at sunrise"
                 className="h-64 w-full object-cover sm:h-96"
               />
             </div>

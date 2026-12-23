@@ -214,6 +214,14 @@ router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
 router.patch('/me', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const { fullName, phone, language } = req.body;
+    if (!isDbReady) {
+      const demo = demoUsers.find((u) => u.id === req.user!.userId);
+      if (!demo) throw new AppError('User not found', 404);
+      if (fullName) demo.fullName = fullName;
+      if (phone) demo.phone = phone;
+      if (language) demo.language = language;
+      return res.json({ user: demo });
+    }
     await execute(
       `UPDATE Users SET fullName = COALESCE(?, fullName), phone = COALESCE(?, phone), language = COALESCE(?, language) WHERE id = ?`,
       [fullName || null, phone || null, language || null, req.user!.userId]

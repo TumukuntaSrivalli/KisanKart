@@ -89,33 +89,49 @@ export const FarmerDashboard: React.FC = () => {
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post('/products', {
-      ...newProd,
-      imageUrls: newProd.imageUrl ? [newProd.imageUrl] : undefined,
-    });
-    notifyToast('Product listed successfully!');
-    setNewProd({ ...newProd, name: '', description: '', pricePerUnit: '', availableQty: '', imageUrl: '' });
-    loadAll();
+    try {
+      await api.post('/products', {
+        ...newProd,
+        imageUrls: newProd.imageUrl ? [newProd.imageUrl] : undefined,
+      });
+      notifyToast('Product listed successfully!');
+      setNewProd({ ...newProd, name: '', description: '', pricePerUnit: '', availableQty: '', imageUrl: '' });
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not publish product.');
+    }
   };
 
   const toggleProductStatus = async (p: Product) => {
-    const next = p.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
-    await api.patch(`/products/${p.id}`, { status: next });
-    notifyToast(`Product ${next.toLowerCase()}`);
-    loadAll();
+    try {
+      const next = p.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+      await api.patch(`/products/${p.id}`, { status: next });
+      notifyToast(`Product ${next.toLowerCase()}`);
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not update product status.');
+    }
   };
 
   const respondOffer = async (offerId: string, action: 'ACCEPT' | 'REJECT' | 'COUNTER') => {
-    const price = counterInputs[offerId] ? Number(counterInputs[offerId]) : undefined;
-    await api.post(`/offers/${offerId}/respond`, { action, price });
-    notifyToast(`Offer ${action.toLowerCase()}ed!`);
-    loadAll();
+    try {
+      const price = counterInputs[offerId] ? Number(counterInputs[offerId]) : undefined;
+      await api.post(`/offers/${offerId}/respond`, { action, price });
+      notifyToast(`Offer ${action.toLowerCase()}ed!`);
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not respond to offer.');
+    }
   };
 
   const updateOrderStatus = async (orderId: string, status: string) => {
-    await api.patch(`/orders/${orderId}/status`, { status });
-    notifyToast(`Order marked as ${status.replace(/_/g, ' ')}`);
-    loadAll();
+    try {
+      await api.patch(`/orders/${orderId}/status`, { status });
+      notifyToast(`Order marked as ${status.replace(/_/g, ' ')}`);
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not update order status.');
+    }
   };
 
   const exportSalesCsv = () => {

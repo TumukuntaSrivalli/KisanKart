@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
 import { query, execute, isDbReady } from '../config/db';
-import { demoComplaints, demoNotifications } from '../data/demoStore';
+import { demoComplaints, demoNotifications, demoOrders, demoFarmers, demoProducts } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -14,6 +14,30 @@ router.post('/reviews', authenticate, authorize('BUYER'), async (req: AuthReques
     const numericRating = Number(rating);
     if (!orderId || !productId || numericRating < 1 || numericRating > 5) {
       throw new AppError('Valid orderId, productId, and rating (1-5) required', 400);
+    }
+
+    if (!isDbReady) {
+      const ord = demoOrders.find((o) => o.id === orderId);
+      if (!ord) throw new AppError('Order not found', 404);
+      const prod = demoProducts.find((p) => p.id === productId);
+      const review = {
+        id: crypto.randomUUID(),
+        rating: numericRating,
+        comment,
+        createdAt: new Date().toISOString(),
+        reviewer: { fullName: ord.buyer?.businessName || 'Buyer' },
+      };
+      if (prod) {
+        prod.reviews = prod.reviews || [];
+        prod.reviews.unshift(review);
+      }
+      const farmer = demoFarmers.find((f) => f.id === ord.farmerId);
+      if (farmer) {
+        const total = farmer.ratingAvg * farmer.ratingCount + numericRating;
+        farmer.ratingCount += 1;
+        farmer.ratingAvg = Number((total / farmer.ratingCount).toFixed(2));
+      }
+      return res.status(201).json({ message: 'Review saved', review });
     }
 
     const orders = await query<RowDataPacket[]>(`SELECT id, buyerId, farmerId FROM Orders WHERE id = ? LIMIT 1`, [orderId]);

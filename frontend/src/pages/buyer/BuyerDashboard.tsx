@@ -13,6 +13,7 @@ import {
   Trash2,
   Printer,
   AlertTriangle,
+  Star,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -42,6 +43,9 @@ export const BuyerDashboard: React.FC = () => {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
   const [toast, setToast] = useState('');
+  const [reviewTarget, setReviewTarget] = useState<{ orderId: string; productId: string; name: string } | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
 
   const [newReq, setNewReq] = useState({
     title: '',
@@ -85,23 +89,53 @@ export const BuyerDashboard: React.FC = () => {
   };
 
   const handleCheckout = async () => {
-    await api.post('/orders/checkout', { paymentMethod });
-    notifyToast('Multi-farmer order placed successfully!');
-    loadAll();
+    try {
+      await api.post('/orders/checkout', { paymentMethod });
+      notifyToast('Multi-farmer order placed successfully!');
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Checkout failed.');
+    }
   };
 
   const handleConvertOffer = async (offerId: string) => {
-    await api.post(`/offers/${offerId}/convert-to-order`, { paymentMethod });
-    notifyToast('Negotiated offer converted to order!');
-    loadAll();
+    try {
+      await api.post(`/offers/${offerId}/convert-to-order`, { paymentMethod });
+      notifyToast('Negotiated offer converted to order!');
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not convert offer.');
+    }
   };
 
   const handleCreateRequirement = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post('/requirements', newReq);
-    notifyToast('Bulk purchase requirement published!');
-    setNewReq({ ...newReq, title: '', productName: '', quantityNeeded: '', preferredMaxPrice: '', notes: '' });
-    loadAll();
+    try {
+      await api.post('/requirements', newReq);
+      notifyToast('Bulk purchase requirement published!');
+      setNewReq({ ...newReq, title: '', productName: '', quantityNeeded: '', preferredMaxPrice: '', notes: '' });
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Failed to publish requirement.');
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    try {
+      await api.post('/engagement/reviews', {
+        orderId: reviewTarget.orderId,
+        productId: reviewTarget.productId,
+        rating: reviewRating,
+        comment: reviewComment,
+      });
+      notifyToast('Thank you! Your review has been published.');
+      setReviewTarget(null);
+      setReviewComment('');
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not submit review.');
+    }
   };
 
   const cartTotal = cart.reduce((acc, item) => acc + item.product.pricePerUnit * item.quantity, 0);
@@ -382,21 +416,76 @@ export const BuyerDashboard: React.FC = () => {
                     )}
                     <button
                       onClick={async () => {
-                        await api.post('/engagement/complaints', {
-                          orderId: o.id,
-                          type: 'QUALITY_MISMATCH',
-                          subject: `Issue with ${o.orderNumber}`,
-                          description: 'Reported via buyer order history for admin review.',
-                        });
-                        notifyToast('Dispute/complaint submitted to Admin!');
+                        try {
+                          await api.post('/engagement/complaints', {
+                            orderId: o.id,
+                            type: 'QUALITY_MISMATCH',
+                            subject: `Issue with ${o.orderNumber}`,
+                            description: 'Reported via buyer order history for admin review.',
+                          });
+                          notifyToast('Dispute/complaint submitted to Admin!');
+                        } catch (err: any) {
+                          notifyToast(err.response?.data?.error || 'Could not submit complaint.');
+                        }
                       }}
                       className="btn-secondary py-1.5 text-xs text-amber-700"
                     >
                       <AlertTriangle className="h-3.5 w-3.5" /> Report Issue
                     </button>
+                    {o.items?.[0] && (
+                      <button
+                        onClick={() =>
+                          setReviewTarget({
+                            orderId: o.id,
+                            productId: o.items[0].productId,
+                            name: o.items[0].productName,
+                          })
+                        }
+                        className="btn-secondary py-1.5 text-xs text-forest-700"
+                      >
+                        <Star className="h-3.5 w-3.5" /> Rate Order
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
+              {reviewTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                  <div className="card w-full max-w-md p-6">
+                    <h3 className="font-display text-lg font-bold text-slate-900">Rate {reviewTarget.name}</h3>
+                    <form onSubmit={handleSubmitReview} className="mt-4 space-y-4">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Rating (1–5)</label>
+                        <select
+                          value={reviewRating}
+                          onChange={(e) => setReviewRating(Number(e.target.value))}
+                          className="input"
+                        >
+                          <option value={5}>5 - Excellent Quality & Delivery</option>
+                          <option value={4}>4 - Good</option>
+                          <option value={3}>3 - Satisfactory</option>
+                          <option value={2}>2 - Below Expectations</option>
+                          <option value={1}>1 - Poor</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Review Comment</label>
+                        <textarea
+                          rows={3}
+                          value={reviewComment}
+                          onChange={(e) => setReviewComment(e.target.value)}
+                          placeholder="Share feedback on freshness, grading, and delivery..."
+                          className="input"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setReviewTarget(null)} className="btn-secondary">Cancel</button>
+                        <button type="submit" className="btn-primary">Submit Review</button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
             </div>
           }
         />

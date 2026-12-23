@@ -30,18 +30,26 @@ export const DeliveryDashboard: React.FC = () => {
   };
 
   const assignOrder = async (orderId: string) => {
-    await api.post(`/deliveries/assign/${orderId}`, {
-      partnerName: user?.fullName || 'Vikram Goud',
-      partnerPhone: user?.phone || '+91 98490 77889',
-    });
-    notifyToast('Delivery assigned to your fleet!');
-    loadData();
+    try {
+      await api.post(`/deliveries/assign/${orderId}`, {
+        partnerName: user?.fullName || 'Vikram Goud',
+        partnerPhone: user?.phone || '+91 98490 77889',
+      });
+      notifyToast('Delivery assigned to your fleet!');
+      loadData();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not assign delivery.');
+    }
   };
 
   const updateDelivery = async (id: string, payload: Record<string, unknown>) => {
-    await api.patch(`/deliveries/${id}`, payload);
-    notifyToast('Delivery status updated!');
-    loadData();
+    try {
+      await api.patch(`/deliveries/${id}`, payload);
+      notifyToast('Delivery status updated!');
+      loadData();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not update delivery status.');
+    }
   };
 
   return (

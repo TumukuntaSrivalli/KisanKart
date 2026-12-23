@@ -59,35 +59,57 @@ export const ProductDetailPage: React.FC = () => {
   const handleAddToCart = async () => {
     if (!user) return navigate('/login');
     if (user.role !== 'BUYER') return setFeedback('Please log in as a Buyer to add items to cart.');
-    await api.post('/marketplace/cart', { productId: product!.id, quantity: qty });
-    setFeedback('Added to your shopping cart!');
+    try {
+      await api.post('/marketplace/cart', { productId: product!.id, quantity: qty });
+      setFeedback('Added to your shopping cart!');
+    } catch (err: any) {
+      setFeedback(err.response?.data?.error || 'Could not add item to cart.');
+    }
   };
 
   const handleWishlist = async () => {
     if (!user) return navigate('/login');
-    const { data } = await api.post('/marketplace/wishlist', { productId: product!.id });
-    setFeedback(data.wished ? 'Saved to wishlist!' : 'Removed from wishlist.');
+    if (user.role !== 'BUYER') return setFeedback('Please log in as a Buyer to save items to wishlist.');
+    try {
+      const { data } = await api.post('/marketplace/wishlist', { productId: product!.id });
+      setFeedback(data.wished ? 'Saved to wishlist!' : 'Removed from wishlist.');
+    } catch (err: any) {
+      setFeedback(err.response?.data?.error || 'Could not update wishlist.');
+    }
   };
 
   const handleOfferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return navigate('/login');
-    await api.post('/offers', {
-      productId: product!.id,
-      proposedPrice: Number(offerPrice),
-      quantity: Number(offerQty),
-      unit: product!.unit,
-      message: offerMsg,
-    });
-    setOfferOpen(false);
-    setFeedback('Price offer sent to farmer! Track it in My Offers.');
+    if (user.role !== 'BUYER') {
+      setOfferOpen(false);
+      return setFeedback('Please log in as a Buyer to submit a price offer.');
+    }
+    try {
+      await api.post('/offers', {
+        productId: product!.id,
+        proposedPrice: Number(offerPrice),
+        quantity: Number(offerQty),
+        unit: product!.unit,
+        message: offerMsg,
+      });
+      setOfferOpen(false);
+      setFeedback('Price offer sent to farmer! Track it in My Offers.');
+    } catch (err: any) {
+      setFeedback(err.response?.data?.error || 'Failed to send offer.');
+    }
   };
 
   const handleJoinGroupBuy = async (poolId: string) => {
     if (!user) return navigate('/login');
-    await api.post(`/marketplace/group-buys/${poolId}/join`, { quantity: groupQty });
-    setFeedback('Joined group buying pool!');
-    loadProduct();
+    if (user.role !== 'BUYER') return setFeedback('Please log in as a Buyer to join a group buying pool.');
+    try {
+      await api.post(`/marketplace/group-buys/${poolId}/join`, { quantity: groupQty });
+      setFeedback('Joined group buying pool!');
+      loadProduct();
+    } catch (err: any) {
+      setFeedback(err.response?.data?.error || 'Failed to join group buying pool.');
+    }
   };
 
   if (loading) {
@@ -128,7 +150,14 @@ export const ProductDetailPage: React.FC = () => {
 
         <div className="grid gap-8 lg:grid-cols-2">
           <div className="card overflow-hidden">
-            <img src={primaryImg} alt={product.name} className="h-96 w-full object-cover" />
+            <img
+              src={primaryImg}
+              alt={product.name}
+              onError={(e) => {
+                e.currentTarget.src = '/images/hero-farm.jpg';
+              }}
+              className="h-96 w-full object-cover"
+            />
           </div>
 
           <div className="card flex flex-col justify-between p-6 sm:p-8">

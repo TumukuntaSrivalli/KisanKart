@@ -16,6 +16,9 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         <img
           src={imageUrl}
           alt={product.name}
+          onError={(e) => {
+            e.currentTarget.src = '/images/hero-farm.jpg';
+          }}
           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
         />
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">

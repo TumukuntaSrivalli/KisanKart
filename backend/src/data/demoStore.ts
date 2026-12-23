@@ -224,7 +224,7 @@ export const demoProducts: any[] = [
     isOrganic: true,
     createdAt: new Date().toISOString(),
     category: { id: 'cat-pulses', name: 'Pulses', slug: 'pulses' },
-    images: [{ id: 'img-4', url: 'https://images.unsplash.com/photo-1585996949236-74931426546c?w=800&q=80', isPrimary: true }],
+    images: [{ id: 'img-4', url: 'https://images.unsplash.com/photo-1515543904379-3d757afe72e4?w=800&q=80', isPrimary: true }],
     batches: [{ id: 'b-4', batchCode: 'KK-DAL-2026-04', harvestDate: new Date(Date.now() - 12 * 86400000).toISOString(), quantity: 3000, unit: 'KG', qualityGrade: 'ORGANIC', storageNotes: 'Food-grade 50kg PP bags' }],
     farmer: demoFarmers[1],
     reviews: [],
