@@ -9,7 +9,6 @@ import { FarmerDirectoryPage } from './pages/FarmerDirectoryPage';
 import { FarmerDetailPage } from './pages/FarmerDetailPage';
 import { SeasonalCalendarPage } from './pages/SeasonalCalendarPage';
 import { AboutPage } from './pages/AboutPage';
-import { HowItWorksPage } from './pages/HowItWorksPage';
 import { ContactPage } from './pages/ContactPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -42,7 +41,6 @@ export const App: React.FC = () => {
             <Route path="/farmers/:id" element={<FarmerDetailPage />} />
             <Route path="/seasonal-calendar" element={<SeasonalCalendarPage />} />
             <Route path="/about" element={<AboutPage />} />
-            <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />

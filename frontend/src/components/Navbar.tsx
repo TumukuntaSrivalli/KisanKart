@@ -24,8 +24,8 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 border-b border-forest-100 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-2.5 sm:px-6 sm:py-3 lg:px-8">
-        <Link to="/" className="flex items-center gap-2">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-3 py-2.5 sm:px-6 sm:py-3 lg:px-8">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest-600 text-white shadow-sm sm:h-10 sm:w-10">
             <Sprout className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
@@ -34,23 +34,21 @@ export const Navbar: React.FC = () => {
               {t('brand')}
             </span>
             <span className="hidden text-[11px] font-medium text-forest-500 sm:block">
-              AgriConnect B2B
+              {t('brandSub')}
             </span>
           </div>
         </Link>
 
-        <nav className="hidden items-center gap-5 text-sm font-medium text-slate-700 lg:flex">
-          <Link to="/" className="hover:text-forest-600">{t('navHome')}</Link>
-          <Link to="/marketplace" className="hover:text-forest-600">{t('navMarketplace')}</Link>
-          <Link to="/farmers" className="hover:text-forest-600">{t('navFarmers')}</Link>
-          <Link to="/seasonal-calendar" className="hover:text-forest-600">{t('navCalendar')}</Link>
-          <Link to="/how-it-works" className="hover:text-forest-600">{t('navHowItWorks')}</Link>
-          <Link to="/about" className="hover:text-forest-600">{t('navAbout')}</Link>
-          <Link to="/contact" className="hover:text-forest-600">{t('navContact')}</Link>
+        <nav className="hidden items-center gap-7 text-sm font-medium text-slate-700 lg:flex">
+          <Link to="/" className="whitespace-nowrap transition hover:text-forest-600">{t('navHome')}</Link>
+          <Link to="/marketplace" className="whitespace-nowrap transition hover:text-forest-600">{t('navMarketplace')}</Link>
+          <Link to="/farmers" className="whitespace-nowrap transition hover:text-forest-600">{t('navFarmers')}</Link>
+          <Link to="/seasonal-calendar" className="whitespace-nowrap transition hover:text-forest-600">{t('navCalendar')}</Link>
+          <Link to="/contact" className="whitespace-nowrap transition hover:text-forest-600">{t('navContact')}</Link>
         </nav>
 
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
-          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-cream-50 px-1.5 py-1 text-xs sm:px-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-cream-50 px-2 py-1.5 text-xs">
             <Globe className="h-3.5 w-3.5 text-forest-600" />
             <select
               aria-label="Language"
@@ -70,7 +68,7 @@ export const Navbar: React.FC = () => {
                 <Link
                   to="/buyer/cart"
                   className="relative flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-forest-50 hover:text-forest-700"
-                  title="Shopping Cart"
+                  title={t('shoppingCart')}
                 >
                   <ShoppingCart className="h-5 w-5" />
                 </Link>
@@ -80,7 +78,7 @@ export const Navbar: React.FC = () => {
                 <button
                   onClick={() => setNotifOpen(!notifOpen)}
                   className="relative flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-forest-50 hover:text-forest-700"
-                  title="Notifications"
+                  title={t('notifications')}
                 >
                   <Bell className="h-5 w-5" />
                   {unreadCount > 0 && (
@@ -93,17 +91,17 @@ export const Navbar: React.FC = () => {
                 {notifOpen && (
                   <div className="fixed inset-x-3 top-16 z-50 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
                     <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
-                      <span className="text-sm font-semibold text-slate-900">Notifications</span>
+                      <span className="text-sm font-semibold text-slate-900">{t('notifications')}</span>
                       <button
                         onClick={markAllNotificationsRead}
                         className="text-xs font-medium text-forest-600 hover:underline"
                       >
-                        Mark all read
+                        {t('markAllRead')}
                       </button>
                     </div>
                     <div className="max-h-64 space-y-2 overflow-y-auto">
                       {notifications.length === 0 ? (
-                        <p className="py-4 text-center text-xs text-slate-500">No notifications yet.</p>
+                        <p className="py-4 text-center text-xs text-slate-500">{t('noNotifications')}</p>
                       ) : (
                         notifications.slice(0, 8).map((n) => (
                           <div
@@ -169,8 +167,6 @@ export const Navbar: React.FC = () => {
             <Link to="/marketplace" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navMarketplace')}</Link>
             <Link to="/farmers" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navFarmers')}</Link>
             <Link to="/seasonal-calendar" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navCalendar')}</Link>
-            <Link to="/how-it-works" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navHowItWorks')}</Link>
-            <Link to="/about" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navAbout')}</Link>
             <Link to="/contact" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navContact')}</Link>
             {user ? (
               <Link to={dashboardPath} onClick={() => setMobileOpen(false)} className="btn-primary mt-2 min-h-[44px]">
