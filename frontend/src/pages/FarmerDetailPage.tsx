@@ -6,9 +6,11 @@ import { Footer } from '../components/Footer';
 import { ProductCard } from '../components/ProductCard';
 import { api } from '../api/client';
 import { FarmerProfile, Product } from '../types';
+import { useLanguage } from '../context/LanguageContext';
 
 export const FarmerDetailPage: React.FC = () => {
   const { id } = useParams();
+  const { t } = useLanguage();
   const [farmer, setFarmer] = useState<(FarmerProfile & { products?: Product[]; reviews?: any[] }) | null>(null);
 
   useEffect(() => {
@@ -19,7 +21,7 @@ export const FarmerDetailPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-cream-100">
         <Navbar />
-        <div className="mx-auto max-w-5xl px-4 py-16 text-center text-slate-500">Loading farmer profile...</div>
+        <div className="mx-auto max-w-5xl px-4 py-16 text-center text-slate-500">Loading...</div>
       </div>
     );
   }
@@ -35,11 +37,11 @@ export const FarmerDetailPage: React.FC = () => {
                 <h1 className="font-display text-3xl font-extrabold text-slate-900">{farmer.farmName}</h1>
                 {farmer.verificationStatus === 'VERIFIED' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-forest-100 px-3 py-1 text-xs font-semibold text-forest-700">
-                    <ShieldCheck className="h-4 w-4" /> Verified Farm
+                    <ShieldCheck className="h-4 w-4" /> {t('verifiedBadge')}
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-sm text-slate-600">Managed by {farmer.user?.fullName}</p>
+              <p className="mt-1 text-sm text-slate-600">{t('managedBy')} {farmer.user?.fullName}</p>
               <p className="mt-2 flex items-center gap-1.5 text-sm text-slate-500">
                 <MapPin className="h-4 w-4 text-forest-600" /> {farmer.address}
               </p>
@@ -48,13 +50,13 @@ export const FarmerDetailPage: React.FC = () => {
               <div className="flex items-center justify-center gap-1 font-display text-2xl font-extrabold text-harvest-600">
                 <Star className="h-5 w-5 fill-harvest-400" /> {farmer.ratingAvg.toFixed(1)}
               </div>
-              <p className="text-xs text-slate-600">{farmer.ratingCount} Buyer Reviews</p>
+              <p className="text-xs text-slate-600">{farmer.ratingCount} {t('buyerReviews')}</p>
             </div>
           </div>
           {farmer.description && <p className="mt-4 text-sm text-slate-700">{farmer.description}</p>}
         </div>
 
-        <h2 className="mt-10 font-display text-2xl font-bold text-slate-900">Available Produce from this Farm</h2>
+        <h2 className="mt-10 font-display text-2xl font-bold text-slate-900">{t('availableFromFarm')}</h2>
         <div className="mt-5 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {farmer.products?.map((p) => (
             <ProductCard key={p.id} product={p} />

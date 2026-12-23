@@ -6,8 +6,10 @@ import { Footer } from '../components/Footer';
 import { ProductCard } from '../components/ProductCard';
 import { api } from '../api/client';
 import { Category, Product, TELANGANA_DISTRICTS } from '../types';
+import { useLanguage } from '../context/LanguageContext';
 
 export const MarketplacePage: React.FC = () => {
+  const { t, tCategory } = useLanguage();
   const [searchParams] = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -39,7 +41,7 @@ export const MarketplacePage: React.FC = () => {
       const { data } = await api.get('/products', { params });
       setProducts(data.products || []);
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Unable to load products. Please check backend & MySQL connection.');
+      setError(err.response?.data?.error || 'Unable to load products.');
       setProducts([]);
     } finally {
       setLoading(false);
@@ -71,10 +73,8 @@ export const MarketplacePage: React.FC = () => {
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <h1 className="font-display text-3xl font-extrabold text-slate-900">Explore Agricultural Marketplace</h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Filter fresh produce by Telangana district, quality grade, price, and organic certification.
-            </p>
+            <h1 className="font-display text-3xl font-extrabold text-slate-900">{t('marketTitle')}</h1>
+            <p className="mt-1 text-sm text-slate-600">{t('marketSub')}</p>
           </div>
           <form
             onSubmit={(e) => {
@@ -89,17 +89,16 @@ export const MarketplacePage: React.FC = () => {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search tomatoes, rice, turmeric..."
+                placeholder={t('searchPlaceholder')}
                 className="input pl-9"
               />
             </div>
             <button type="submit" className="btn-primary">
-              Search
+              {t('searchBtn')}
             </button>
           </form>
         </div>
 
-        {/* Quick Category Chips */}
         <div className="mt-5 flex flex-wrap gap-2">
           <button
             onClick={() => setCategory('ALL')}
@@ -109,7 +108,7 @@ export const MarketplacePage: React.FC = () => {
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-forest-50'
             }`}
           >
-            All Produce
+            {t('allProduce')}
           </button>
           {categories.map((c) => (
             <button
@@ -121,27 +120,26 @@ export const MarketplacePage: React.FC = () => {
                   : 'border border-slate-200 bg-white text-slate-700 hover:bg-forest-50'
               }`}
             >
-              {c.name}
+              {tCategory(c.name)}
             </button>
           ))}
         </div>
 
-        {/* Filters Bar */}
         <div className="card mt-6 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Category</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">{t('categoryLabel')}</label>
             <select value={category} onChange={(e) => setCategory(e.target.value)} className="input py-2">
-              <option value="ALL">All Categories</option>
+              <option value="ALL">{t('allCategories')}</option>
               {categories.map((c) => (
-                <option key={c.id} value={c.slug}>{c.name}</option>
+                <option key={c.id} value={c.slug}>{tCategory(c.name)}</option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">District</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">{t('districtLabel')}</label>
             <select value={district} onChange={(e) => setDistrict(e.target.value)} className="input py-2">
-              <option value="ALL">All Districts</option>
+              <option value="ALL">{t('allDistricts')}</option>
               {TELANGANA_DISTRICTS.map((d) => (
                 <option key={d} value={d}>{d}</option>
               ))}
@@ -149,19 +147,19 @@ export const MarketplacePage: React.FC = () => {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Quality Grade</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">{t('gradeLabel')}</label>
             <select value={grade} onChange={(e) => setGrade(e.target.value)} className="input py-2">
-              <option value="ALL">All Grades</option>
-              <option value="A_PLUS">Grade A+</option>
-              <option value="A">Grade A</option>
-              <option value="B">Grade B</option>
-              <option value="ORGANIC">Organic</option>
+              <option value="ALL">{t('allGrades')}</option>
+              <option value="A_PLUS">{t('grade')} A+</option>
+              <option value="A">{t('grade')} A</option>
+              <option value="B">{t('grade')} B</option>
+              <option value="ORGANIC">{t('organic')}</option>
             </select>
           </div>
 
           <div className="flex gap-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Min ₹</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">{t('minPrice')}</label>
               <input
                 type="number"
                 value={minPrice}
@@ -172,7 +170,7 @@ export const MarketplacePage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Max ₹</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">{t('maxPrice')}</label>
               <input
                 type="number"
                 value={maxPrice}
@@ -185,12 +183,12 @@ export const MarketplacePage: React.FC = () => {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Sort By</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">{t('sortBy')}</label>
             <select value={sort} onChange={(e) => setSort(e.target.value)} className="input py-2">
-              <option value="newest">Recently Added</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-              <option value="qty_desc">Highest Stock</option>
+              <option value="newest">{t('sortNewest')}</option>
+              <option value="price_asc">{t('sortPriceAsc')}</option>
+              <option value="price_desc">{t('sortPriceDesc')}</option>
+              <option value="qty_desc">{t('sortQtyDesc')}</option>
             </select>
           </div>
 
@@ -202,15 +200,14 @@ export const MarketplacePage: React.FC = () => {
                 onChange={(e) => setOrganic(e.target.checked)}
                 className="h-4 w-4 rounded border-slate-300 text-forest-600"
               />
-              Organic Only
+              {t('organicOnly')}
             </label>
             <button onClick={resetFilters} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-red-600">
-              <X className="h-3.5 w-3.5" /> Reset
+              <X className="h-3.5 w-3.5" /> {t('reset')}
             </button>
           </div>
         </div>
 
-        {/* Results */}
         {error && (
           <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
             {error}
@@ -225,9 +222,9 @@ export const MarketplacePage: React.FC = () => {
         ) : products.length === 0 ? (
           <div className="card mt-10 p-12 text-center">
             <SlidersHorizontal className="mx-auto h-10 w-10 text-slate-300" />
-            <h3 className="mt-3 font-display text-lg font-bold text-slate-800">No matching products found</h3>
-            <p className="mt-1 text-sm text-slate-500">Try clearing your filters or searching another Telangana district.</p>
-            <button onClick={resetFilters} className="btn-secondary mt-4">Reset Filters</button>
+            <h3 className="mt-3 font-display text-lg font-bold text-slate-800">{t('noMatchingProducts')}</h3>
+            <p className="mt-1 text-sm text-slate-500">{t('noMatchingSub')}</p>
+            <button onClick={resetFilters} className="btn-secondary mt-4">{t('resetFilters')}</button>
           </div>
         ) : (
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">

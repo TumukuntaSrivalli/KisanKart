@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from '../router/Router';
 import { LucideIcon, Menu, X } from 'lucide-react';
 import { Navbar } from './Navbar';
+import { useLanguage } from '../context/LanguageContext';
 
 export interface SidebarItem {
   label: string;
@@ -18,6 +19,7 @@ interface DashboardLayoutProps {
 
 export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, subtitle, items, children }) => {
   const location = useLocation();
+  const { t } = useLanguage();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const activeItem = items.find((i) => i.to === location.pathname) || items[0];
@@ -26,7 +28,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, subtitl
     <div className="min-h-screen bg-cream-100">
       <Navbar />
       <div className="mx-auto flex max-w-7xl flex-col gap-5 px-3 py-4 sm:px-6 sm:py-6 lg:flex-row lg:gap-6 lg:px-8">
-        {/* Mobile Header Bar + Collapsible Drawer */}
         <div className="lg:hidden">
           <div className="card flex items-center justify-between p-3">
             <div className="min-w-0">
@@ -38,7 +39,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, subtitl
               className="btn-secondary min-h-[40px] px-3 py-1.5 text-xs"
             >
               {drawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-              Menu
+              {t('menu')}
             </button>
           </div>
 
@@ -67,7 +68,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, subtitl
           )}
         </div>
 
-        {/* Desktop Sidebar */}
         <aside className="hidden w-64 shrink-0 lg:block">
           <div className="card sticky top-20 p-3">
             <div className="mb-3 border-b border-slate-100 px-3 pb-3">

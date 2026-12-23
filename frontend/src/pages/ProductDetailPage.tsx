@@ -17,10 +17,12 @@ import { Footer } from '../components/Footer';
 import { api } from '../api/client';
 import { Product } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams();
   const { user } = useAuth();
+  const { t, tCategory } = useLanguage();
   const navigate = useNavigate();
 
   const [product, setProduct] = useState<Product | null>(null);
@@ -29,7 +31,6 @@ export const ProductDetailPage: React.FC = () => {
   const [qty, setQty] = useState(50);
   const [feedback, setFeedback] = useState('');
 
-  // Negotiation modal state
   const [offerOpen, setOfferOpen] = useState(false);
   const [offerPrice, setOfferPrice] = useState('');
   const [offerQty, setOfferQty] = useState('');
@@ -128,8 +129,8 @@ export const ProductDetailPage: React.FC = () => {
       <div className="min-h-screen bg-cream-100">
         <Navbar />
         <div className="mx-auto max-w-3xl px-4 py-20 text-center">
-          <h1 className="font-display text-2xl font-bold">Product not found</h1>
-          <Link to="/marketplace" className="btn-primary mt-4">Back to Marketplace</Link>
+          <h1 className="font-display text-2xl font-bold">{t('productNotFound')}</h1>
+          <Link to="/marketplace" className="btn-primary mt-4">{t('backToMarketplace')}</Link>
         </div>
       </div>
     );
@@ -144,7 +145,7 @@ export const ProductDetailPage: React.FC = () => {
         {feedback && (
           <div className="mb-6 flex items-center justify-between rounded-2xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-medium text-forest-800">
             <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" /> {feedback}</span>
-            <button onClick={() => setFeedback('')} className="text-xs underline">Dismiss</button>
+            <button onClick={() => setFeedback('')} className="text-xs underline">OK</button>
           </div>
         )}
 
@@ -164,14 +165,14 @@ export const ProductDetailPage: React.FC = () => {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-forest-50 px-3 py-1 text-xs font-semibold text-forest-700">
-                  {product.category?.name}
+                  {tCategory(product.category?.name)}
                 </span>
                 <span className="rounded-full bg-harvest-100 px-3 py-1 text-xs font-bold text-harvest-700">
-                  Grade {product.qualityGrade.replace('_PLUS', '+')}
+                  {t('grade')} {product.qualityGrade.replace('_PLUS', '+')}
                 </span>
                 {product.isOrganic && (
                   <span className="rounded-full bg-forest-600 px-3 py-1 text-xs font-semibold text-white">
-                    Certified Organic
+                    {t('organic')}
                   </span>
                 )}
               </div>
@@ -183,25 +184,25 @@ export const ProductDetailPage: React.FC = () => {
                 <span className="font-display text-3xl font-extrabold text-forest-700">
                   ₹{product.pricePerUnit}
                 </span>
-                <span className="text-sm text-slate-500">per {product.unit.toLowerCase()}</span>
+                <span className="text-sm text-slate-500">/ {product.unit.toLowerCase()}</span>
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-cream-50 p-4 text-xs">
                 <div className="flex items-center gap-2 text-slate-700">
                   <Package className="h-4 w-4 text-forest-600" />
-                  <span>Available: <strong>{product.availableQty} {product.unit}</strong></span>
+                  <span>{t('availableLabel')}: <strong>{product.availableQty} {product.unit}</strong></span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-700">
                   <Handshake className="h-4 w-4 text-forest-600" />
-                  <span>Min Order: <strong>{product.minOrderQty} {product.unit}</strong></span>
+                  <span>{t('minOrderLabel')}: <strong>{product.minOrderQty} {product.unit}</strong></span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-700">
                   <MapPin className="h-4 w-4 text-forest-600" />
-                  <span>Origin: <strong>{product.location}</strong></span>
+                  <span>{t('originLabel')}: <strong>{product.location}</strong></span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-700">
                   <Calendar className="h-4 w-4 text-forest-600" />
-                  <span>Harvested: <strong>{new Date(product.harvestDate).toLocaleDateString('en-IN')}</strong></span>
+                  <span>{t('harvestedLabel')}: <strong>{new Date(product.harvestDate).toLocaleDateString('en-IN')}</strong></span>
                 </div>
               </div>
 
@@ -230,7 +231,7 @@ export const ProductDetailPage: React.FC = () => {
             <div className="mt-6 border-t border-slate-100 pt-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
                 <div className="w-full sm:w-28">
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">Qty ({product.unit})</label>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-500">{t('qtyLabel')} ({product.unit})</label>
                   <input
                     type="number"
                     min={product.minOrderQty}
@@ -242,7 +243,7 @@ export const ProductDetailPage: React.FC = () => {
                 </div>
                 <button onClick={handleAddToCart} className="btn-primary min-h-[44px] flex-1">
                   <ShoppingCart className="h-4 w-4" />
-                  Add to Cart (₹{(qty * product.pricePerUnit).toLocaleString('en-IN')})
+                  {t('addToCart')} (₹{(qty * product.pricePerUnit).toLocaleString('en-IN')})
                 </button>
                 <div className="flex gap-2">
                   <button
@@ -250,12 +251,12 @@ export const ProductDetailPage: React.FC = () => {
                     className="btn-harvest min-h-[44px] flex-1 sm:flex-none"
                   >
                     <Handshake className="h-4 w-4" />
-                    Negotiate Price
+                    {t('negotiatePrice')}
                   </button>
                   <button
                     onClick={handleWishlist}
                     className="btn-secondary min-h-[44px] px-3.5"
-                    title="Save to Wishlist"
+                    title={t('wishlist')}
                   >
                     <Heart className="h-4 w-4" />
                   </button>
@@ -265,19 +266,18 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Product Batch Traceability */}
         {product.batches && product.batches.length > 0 && (
           <div className="card mt-8 p-6">
-            <h2 className="font-display text-lg font-bold text-slate-900">Batch Traceability Information</h2>
+            <h2 className="font-display text-lg font-bold text-slate-900">{t('batchTitle')}</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="py-2 pr-4">Batch Code</th>
-                    <th className="py-2 pr-4">Harvest Date</th>
-                    <th className="py-2 pr-4">Batch Qty</th>
-                    <th className="py-2 pr-4">Grade</th>
-                    <th className="py-2">Storage Notes</th>
+                    <th className="py-2 pr-4">{t('batchCode')}</th>
+                    <th className="py-2 pr-4">{t('harvestDate')}</th>
+                    <th className="py-2 pr-4">{t('batchQty')}</th>
+                    <th className="py-2 pr-4">{t('grade')}</th>
+                    <th className="py-2">{t('storageNotes')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -296,19 +296,18 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         )}
 
-        {/* Group Buying Pools */}
         {product.groupBuys && product.groupBuys.length > 0 && (
           <div className="card mt-8 border-harvest-200 bg-harvest-50/40 p-6">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-harvest-600" />
-              <h2 className="font-display text-lg font-bold text-slate-900">Active Group Buying Pools</h2>
+              <h2 className="font-display text-lg font-bold text-slate-900">{t('groupBuyTitle')}</h2>
             </div>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               {product.groupBuys.map((pool) => (
                 <div key={pool.id} className="rounded-xl border border-harvest-200 bg-white p-4">
                   <p className="font-display text-sm font-bold text-slate-900">{pool.title}</p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Pool Price: <strong className="text-forest-700">₹{pool.unitPrice}/{product.unit}</strong> • Progress:{' '}
+                    {t('poolPrice')}: <strong className="text-forest-700">₹{pool.unitPrice}/{product.unit}</strong> • {t('progress')}:{' '}
                     <strong>{pool.currentQty} / {pool.targetQty} {product.unit}</strong>
                   </p>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
@@ -325,7 +324,7 @@ export const ProductDetailPage: React.FC = () => {
                       className="input w-24 py-1.5 text-xs"
                     />
                     <button onClick={() => handleJoinGroupBuy(pool.id)} className="btn-primary py-1.5 text-xs">
-                      Join Pool
+                      {t('joinPool')}
                     </button>
                   </div>
                 </div>
@@ -334,10 +333,9 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         )}
 
-        {/* Price Comparison from Other Farmers */}
         {comparisons.length > 0 && (
           <div className="card mt-8 p-6">
-            <h2 className="font-display text-lg font-bold text-slate-900">Compare Similar Produce from Other Farmers</h2>
+            <h2 className="font-display text-lg font-bold text-slate-900">{t('compareTitle')}</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {comparisons.map((c) => (
                 <Link
@@ -357,17 +355,16 @@ export const ProductDetailPage: React.FC = () => {
         )}
       </div>
 
-      {/* Offer Modal */}
       {offerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <div className="card w-full max-w-md p-6">
-            <h3 className="font-display text-xl font-bold text-slate-900">Make a Price Offer</h3>
+            <h3 className="font-display text-xl font-bold text-slate-900">{t('makeOfferTitle')}</h3>
             <p className="mt-1 text-xs text-slate-500">
-              Listed price: ₹{product.pricePerUnit}/{product.unit}. Propose your bulk rate to {product.farmer?.farmName}.
+              ₹{product.pricePerUnit}/{product.unit} • {product.farmer?.farmName}
             </p>
             <form onSubmit={handleOfferSubmit} className="mt-4 space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Your Offer Price (₹/{product.unit})</label>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">{t('yourOfferPrice')} (₹/{product.unit})</label>
                 <input
                   type="number"
                   required
@@ -377,7 +374,7 @@ export const ProductDetailPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Quantity ({product.unit})</label>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">{t('quantityLabel')} ({product.unit})</label>
                 <input
                   type="number"
                   required
@@ -387,18 +384,17 @@ export const ProductDetailPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Message to Farmer</label>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">{t('messageToFarmer')}</label>
                 <textarea
                   rows={3}
                   value={offerMsg}
                   onChange={(e) => setOfferMsg(e.target.value)}
-                  placeholder="E.g., Weekly recurring requirement for our Hyderabad stores."
                   className="input"
                 />
               </div>
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setOfferOpen(false)} className="btn-secondary">Cancel</button>
-                <button type="submit" className="btn-primary">Send Offer</button>
+                <button type="button" onClick={() => setOfferOpen(false)} className="btn-secondary">{t('cancel')}</button>
+                <button type="submit" className="btn-primary">{t('sendOffer')}</button>
               </div>
             </form>
           </div>

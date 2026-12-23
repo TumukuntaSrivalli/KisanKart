@@ -2,8 +2,10 @@ import React from 'react';
 import { Link } from '../router/Router';
 import { MapPin, ShieldCheck, Star, Leaf, Package } from 'lucide-react';
 import { Product } from '../types';
+import { useLanguage } from '../context/LanguageContext';
 
 export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
+  const { t, tCategory } = useLanguage();
   const imageUrl =
     product.images?.[0]?.url || 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=600&q=80';
 
@@ -23,16 +25,16 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
         />
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-xs font-semibold text-forest-700 shadow-sm">
-            {product.category?.name || 'Produce'}
+            {tCategory(product.category?.name) || 'Produce'}
           </span>
           {product.isOrganic && (
             <span className="inline-flex items-center gap-1 rounded-full bg-forest-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
-              <Leaf className="h-3 w-3" /> Organic
+              <Leaf className="h-3 w-3" /> {t('organic')}
             </span>
           )}
         </div>
         <span className="absolute right-3 top-3 rounded-full bg-harvest-500 px-2.5 py-0.5 text-xs font-bold text-slate-950 shadow-sm">
-          Grade {product.qualityGrade.replace('_PLUS', '+')}
+          {t('grade')} {product.qualityGrade.replace('_PLUS', '+')}
         </span>
       </div>
 
@@ -51,7 +53,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
             <span className="inline-flex items-center gap-1 font-medium">
               {product.farmer.farmName}
               {product.farmer.verificationStatus === 'VERIFIED' && (
-                <span title="Verified Farmer">
+                <span title={t('verifiedBadge')}>
                   <ShieldCheck className="h-3.5 w-3.5 text-forest-600" />
                 </span>
               )}
@@ -70,7 +72,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product }) => {
               <span className="text-xs font-medium text-slate-500">/{product.unit.toLowerCase()}</span>
             </p>
             <p className="text-[11px] text-slate-500">
-              MOQ: {product.minOrderQty} {product.unit.toLowerCase()}
+              {t('moq')}: {product.minOrderQty} {product.unit.toLowerCase()}
             </p>
           </div>
           <span className="inline-flex items-center gap-1 rounded-lg bg-forest-50 px-2.5 py-1 text-xs font-semibold text-forest-700">
