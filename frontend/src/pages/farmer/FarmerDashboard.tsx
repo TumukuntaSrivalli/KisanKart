@@ -11,6 +11,9 @@ import {
   TrendingUp,
   Download,
   ShieldCheck,
+  Camera,
+  ImagePlus,
+  X,
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -86,6 +89,36 @@ export const FarmerDashboard: React.FC = () => {
   const notifyToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 4000);
+  };
+
+  const handleImageFile = (file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 900;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.78);
+        setNewProd((prev) => ({ ...prev, imageUrl: compressed }));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleCreateProduct = async (e: React.FormEvent) => {
@@ -321,9 +354,55 @@ export const FarmerDashboard: React.FC = () => {
                     {TELANGANA_DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">Image URL</label>
-                  <input value={newProd.imageUrl} onChange={(e) => setNewProd({ ...newProd, imageUrl: e.target.value })} className="input" placeholder="https://..." />
+                <div className="sm:col-span-2">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">{t('productPhoto')}</label>
+                  <div className="rounded-2xl border-2 border-dashed border-forest-200 bg-cream-50 p-4">
+                    {newProd.imageUrl ? (
+                      <div className="flex flex-col items-center gap-3 sm:flex-row">
+                        <img
+                          src={newProd.imageUrl}
+                          alt="Harvest preview"
+                          className="h-32 w-40 rounded-xl object-cover shadow-sm"
+                        />
+                        <div className="flex flex-col gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setNewProd({ ...newProd, imageUrl: '' })}
+                            className="btn-secondary py-1.5 px-3 text-xs text-red-600"
+                          >
+                            <X className="h-4 w-4" /> {t('removePhoto')}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+                        <p className="text-xs text-slate-600">{t('photoHint')}</p>
+                        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                          <label className="btn-primary min-h-[44px] flex-1 cursor-pointer py-2 px-4 text-xs sm:flex-none">
+                            <Camera className="h-4 w-4" />
+                            <span>{t('takePhoto')}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              className="hidden"
+                              onChange={(e) => handleImageFile(e.target.files?.[0])}
+                            />
+                          </label>
+                          <label className="btn-secondary min-h-[44px] flex-1 cursor-pointer py-2 px-4 text-xs sm:flex-none">
+                            <ImagePlus className="h-4 w-4" />
+                            <span>{t('uploadGallery')}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => handleImageFile(e.target.files?.[0])}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="sm:col-span-2">
                   <textarea required rows={3} value={newProd.description} onChange={(e) => setNewProd({ ...newProd, description: e.target.value })} className="input" />
