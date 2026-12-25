@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Star,
   ArrowLeft,
+  CheckCircle2,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -43,6 +44,7 @@ export const BuyerDashboard: React.FC = () => {
   const [issueType, setIssueType] = useState('QUALITY_MISMATCH');
   const [issueSubject, setIssueSubject] = useState('');
   const [issueDesc, setIssueDesc] = useState('');
+  const [reorderSuccess, setReorderSuccess] = useState<{ orderNumber: string; itemCount: number } | null>(null);
 
   const sidebarItems: SidebarItem[] = [
     { label: t('overview'), to: '/buyer', icon: LayoutDashboard },
@@ -474,7 +476,11 @@ export const BuyerDashboard: React.FC = () => {
                         onClick={async () => {
                           try {
                             await api.post(`/orders/${o.id}/reorder`);
-                            notifyToast('Items added to cart for reorder!');
+                            await loadAll();
+                            setReorderSuccess({
+                              orderNumber: o.orderNumber,
+                              itemCount: o.items?.length || 1,
+                            });
                           } catch (err: any) {
                             notifyToast(err.response?.data?.error || 'Could not reorder.');
                           }
@@ -628,6 +634,38 @@ export const BuyerDashboard: React.FC = () => {
                         </button>
                       </div>
                     </form>
+                  </div>
+                </div>
+              )}
+              {reorderSuccess && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                  <div className="card w-full max-w-sm p-6 text-center">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-forest-100 text-forest-700">
+                      <CheckCircle2 className="h-7 w-7" />
+                    </div>
+                    <h3 className="mt-3 font-display text-lg font-bold text-slate-900">
+                      Items Added to Cart!
+                    </h3>
+                    <p className="mt-1.5 text-sm text-slate-600">
+                      {reorderSuccess.itemCount} item{reorderSuccess.itemCount > 1 ? 's' : ''} from{' '}
+                      <strong>{reorderSuccess.orderNumber}</strong> added to your Shopping Cart for reorder.
+                    </p>
+                    <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={() => setReorderSuccess(null)}
+                        className="btn-secondary flex-1 py-2 text-xs"
+                      >
+                        Stay on Orders
+                      </button>
+                      <Link
+                        to="/buyer/cart"
+                        onClick={() => setReorderSuccess(null)}
+                        className="btn-primary flex-1 py-2 text-xs"
+                      >
+                        <ShoppingCart className="h-4 w-4" /> Go to Cart
+                      </Link>
+                    </div>
                   </div>
                 </div>
               )}
