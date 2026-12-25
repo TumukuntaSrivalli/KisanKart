@@ -165,18 +165,16 @@ export const ProductDetailPage: React.FC = () => {
           </div>
         )}
 
-        <div className="grid gap-8 lg:grid-cols-2">
-          <div className="card overflow-hidden">
-            <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100 sm:h-[420px] sm:aspect-auto">
-              <img
-                src={primaryImg}
-                alt={product.name}
-                onError={(e) => {
-                  e.currentTarget.src = '/images/hero-farm.jpg';
-                }}
-                className="h-full w-full object-cover object-center"
-              />
-            </div>
+        <div className="grid items-stretch gap-8 lg:grid-cols-2">
+          <div className="card relative h-full min-h-[320px] overflow-hidden bg-slate-100">
+            <img
+              src={primaryImg}
+              alt={product.name}
+              onError={(e) => {
+                e.currentTarget.src = '/images/hero-farm.jpg';
+              }}
+              className="h-full w-full object-cover object-center lg:absolute lg:inset-0"
+            />
           </div>
 
           <div className="card flex flex-col justify-between p-6 sm:p-8">
