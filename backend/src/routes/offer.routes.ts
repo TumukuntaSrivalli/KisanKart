@@ -166,7 +166,17 @@ router.post('/:id/respond', authenticate, authorize('BUYER', 'FARMER'), async (r
     if (!isDbReady) {
       const offer = demoOffers.find((o) => o.id === req.params.id);
       if (!offer) throw new AppError('Offer not found', 404);
+      if (
+        (req.user!.role === 'FARMER' && offer.farmerId !== req.user!.farmerProfileId) ||
+        (req.user!.role === 'BUYER' && offer.buyerId !== req.user!.buyerProfileId)
+      ) {
+        throw new AppError('Not authorized for this negotiation', 403);
+      }
+      if (['ACCEPTED', 'REJECTED', 'CONVERTED_TO_ORDER'].includes(offer.status)) {
+        throw new AppError(`Offer is already ${String(offer.status).toLowerCase()}`, 400);
+      }
       if (action === 'COUNTER') {
+        if (!price || Number(price) <= 0) throw new AppError('Valid counter price is required', 400);
         offer.status = 'COUNTERED';
         offer.currentPrice = Number(price);
         if (quantity) offer.quantity = Number(quantity);
@@ -174,6 +184,8 @@ router.post('/:id/respond', authenticate, authorize('BUYER', 'FARMER'), async (r
         offer.status = 'ACCEPTED';
       } else if (action === 'REJECT') {
         offer.status = 'REJECTED';
+      } else {
+        throw new AppError('Invalid action', 400);
       }
       offer.history.push({ id: crypto.randomUUID(), actorRole: req.user!.role, action: action === 'COUNTER' ? 'COUNTER_OFFER' : action === 'ACCEPT' ? 'ACCEPTED' : 'REJECTED', price: offer.currentPrice, quantity: offer.quantity, note, createdAt: new Date().toISOString() });
       return res.json({ offer });
@@ -252,6 +264,8 @@ router.post('/:id/convert-to-order', authenticate, authorize('BUYER'), async (re
     if (!isDbReady) {
       const offer = demoOffers.find((o) => o.id === req.params.id);
       if (!offer) throw new AppError('Offer not found', 404);
+      if (offer.buyerId !== req.user!.buyerProfileId) throw new AppError('Not authorized', 403);
+      if (offer.status !== 'ACCEPTED') throw new AppError('Only accepted offers can be converted to orders', 400);
       const subtotal = Number(offer.currentPrice) * Number(offer.quantity);
       const totalAmount = subtotal + 350 + Math.round(subtotal * 0.02);
       const orderNumber = `KK-ORD-${Date.now().toString().slice(-6)}`;

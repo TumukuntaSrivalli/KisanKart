@@ -346,7 +346,17 @@ router.patch('/:id', authenticate, authorize('FARMER', 'ADMIN'), async (req: Aut
     if (!isDbReady) {
       const prod = demoProducts.find((p) => p.id === req.params.id);
       if (!prod) throw new AppError('Product not found', 404);
-      Object.assign(prod, req.body);
+      if (req.user!.role === 'FARMER' && prod.farmerId !== req.user!.farmerProfileId) {
+        throw new AppError('You can only edit your own products', 403);
+      }
+      const { name, description, pricePerUnit, availableQty, minOrderQty, status, qualityGrade } = req.body;
+      if (name !== undefined) prod.name = name;
+      if (description !== undefined) prod.description = description;
+      if (pricePerUnit !== undefined) prod.pricePerUnit = Number(pricePerUnit);
+      if (availableQty !== undefined) prod.availableQty = Number(availableQty);
+      if (minOrderQty !== undefined) prod.minOrderQty = Number(minOrderQty);
+      if (status !== undefined) prod.status = status;
+      if (qualityGrade !== undefined) prod.qualityGrade = qualityGrade;
       return res.json({ message: 'Product updated' });
     }
     const existing = await query<RowDataPacket[]>(`SELECT * FROM Products WHERE id = ? LIMIT 1`, [req.params.id]);
@@ -388,7 +398,11 @@ router.delete('/:id', authenticate, authorize('FARMER', 'ADMIN'), async (req: Au
   try {
     if (!isDbReady) {
       const idx = demoProducts.findIndex((p) => p.id === req.params.id);
-      if (idx >= 0) demoProducts.splice(idx, 1);
+      if (idx < 0) throw new AppError('Product not found', 404);
+      if (req.user!.role === 'FARMER' && demoProducts[idx].farmerId !== req.user!.farmerProfileId) {
+        throw new AppError('You can only delete your own products', 403);
+      }
+      demoProducts.splice(idx, 1);
       return res.json({ message: 'Product deleted' });
     }
     const existing = await query<RowDataPacket[]>(`SELECT farmerId FROM Products WHERE id = ? LIMIT 1`, [req.params.id]);

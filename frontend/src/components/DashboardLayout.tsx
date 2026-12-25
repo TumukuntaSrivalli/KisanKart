@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from '../router/Router';
-import { LucideIcon, Menu, X } from 'lucide-react';
+import { LucideIcon, Menu, X, ArrowLeft, ArrowRight } from 'lucide-react';
 import { Navbar } from './Navbar';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -97,7 +97,27 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, subtitl
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1">{children}</main>
+        <main className="min-w-0 flex-1">
+          <div className="mb-4 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.history.back()}
+              className="btn-secondary min-h-[34px] px-2.5 py-1 text-xs"
+              title="Go Back"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => window.history.forward()}
+              className="btn-secondary min-h-[34px] px-2.5 py-1 text-xs"
+              title="Go Forward"
+            >
+              Forward <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {children}
+        </main>
       </div>
     </div>
   );

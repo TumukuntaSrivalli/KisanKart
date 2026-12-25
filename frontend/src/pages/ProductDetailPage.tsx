@@ -11,6 +11,8 @@ import {
   Star,
   Users,
   CheckCircle2,
+  ArrowLeft,
+  ArrowRight,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
@@ -142,10 +144,45 @@ export const ProductDetailPage: React.FC = () => {
     <div className="min-h-screen bg-cream-100">
       <Navbar />
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* Back / Forward Navigation Bar */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.history.back()}
+              className="btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => window.history.forward()}
+              className="btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
+            >
+              Forward <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <Link to="/marketplace" className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-700 hover:underline">
+            <ArrowLeft className="h-3.5 w-3.5" /> {t('backToMarketplace')}
+          </Link>
+        </div>
+
         {feedback && (
-          <div className="mb-6 flex items-center justify-between rounded-2xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-medium text-forest-800">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-medium text-forest-800">
             <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" /> {feedback}</span>
-            <button onClick={() => setFeedback('')} className="text-xs underline">OK</button>
+            <div className="flex flex-wrap items-center gap-2">
+              {feedback.toLowerCase().includes('cart') && (
+                <>
+                  <Link to="/marketplace" className="btn-secondary py-1.5 px-3 text-xs">
+                    <ArrowLeft className="h-3.5 w-3.5" /> Go Back to Products
+                  </Link>
+                  <Link to="/buyer/cart" className="btn-primary py-1.5 px-3 text-xs">
+                    <ShoppingCart className="h-3.5 w-3.5" /> View Cart
+                  </Link>
+                </>
+              )}
+              <button onClick={() => setFeedback('')} className="text-xs underline">OK</button>
+            </div>
           </div>
         )}
 

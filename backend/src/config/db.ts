@@ -13,6 +13,7 @@ export const pool: Pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   multipleStatements: true,
+  allowPublicKeyRetrieval: true,
 });
 
 export async function query<T = RowDataPacket[]>(sql: string, params: unknown[] = []): Promise<T> {
@@ -60,6 +61,7 @@ export async function initDatabase() {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || 'root',
     multipleStatements: true,
+    allowPublicKeyRetrieval: true,
   });
 
   try {

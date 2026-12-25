@@ -40,6 +40,9 @@ router.post('/:orderId/pay', authenticate, authorize('BUYER', 'ADMIN'), async (r
     if (!isDbReady) {
       const ord = demoOrders.find((o) => o.id === req.params.orderId);
       if (!ord) throw new AppError('Order not found', 404);
+      if (req.user!.role === 'BUYER' && ord.buyerId !== req.user!.buyerProfileId) {
+        throw new AppError('Not authorized to pay for this order', 403);
+      }
       if (ord.payment) {
         ord.payment.status = 'COMPLETED';
         ord.payment.method = method;

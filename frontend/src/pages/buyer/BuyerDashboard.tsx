@@ -14,6 +14,7 @@ import {
   Printer,
   AlertTriangle,
   Star,
+  ArrowLeft,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -195,7 +196,12 @@ export const BuyerDashboard: React.FC = () => {
           path="cart"
           element={
             <div className="card p-6">
-              <h2 className="font-display text-xl font-bold text-slate-900">{t('bulkCartTitle')}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-xl font-bold text-slate-900">{t('bulkCartTitle')}</h2>
+                <Link to="/marketplace" className="btn-secondary py-1.5 px-3 text-xs">
+                  <ArrowLeft className="h-3.5 w-3.5" /> Go Back to Products
+                </Link>
+              </div>
               {cart.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
                   {t('cartEmpty')} <Link to="/marketplace" className="font-semibold text-forest-600 underline">{t('exploreProducts')}</Link>
