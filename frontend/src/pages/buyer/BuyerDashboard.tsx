@@ -148,6 +148,7 @@ export const BuyerDashboard: React.FC = () => {
       title={t('buyerDashTitle')}
       subtitle={user?.buyerProfile?.businessName || user?.fullName}
       items={sidebarItems}
+      showBackButton={false}
     >
       {toast && (
         <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">

@@ -14,10 +14,17 @@ interface DashboardLayoutProps {
   title: string;
   subtitle?: string;
   items: SidebarItem[];
+  showBackButton?: boolean;
   children: React.ReactNode;
 }
 
-export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, subtitle, items, children }) => {
+export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
+  title,
+  subtitle,
+  items,
+  showBackButton = true,
+  children,
+}) => {
   const location = useLocation();
   const { t } = useLanguage();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -98,16 +105,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({ title, subtitl
         </aside>
 
         <main className="min-w-0 flex-1">
-          <div className="mb-4 flex items-center">
-            <button
-              type="button"
-              onClick={() => window.history.back()}
-              className="btn-secondary min-h-[34px] px-3 py-1 text-xs"
-              title="Go Back"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back
-            </button>
-          </div>
+          {showBackButton && (
+            <div className="mb-4 flex items-center">
+              <button
+                type="button"
+                onClick={() => window.history.back()}
+                className="btn-secondary min-h-[34px] px-3 py-1 text-xs"
+                title="Go Back"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>
