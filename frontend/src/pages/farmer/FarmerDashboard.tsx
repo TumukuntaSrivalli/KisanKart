@@ -258,6 +258,7 @@ export const FarmerDashboard: React.FC = () => {
       title={t('farmerDashTitle')}
       subtitle={user?.farmerProfile?.farmName || user?.fullName}
       items={sidebarItems}
+      showBackButton={false}
     >
       {toast && (
         <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
