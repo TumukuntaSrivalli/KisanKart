@@ -9,11 +9,13 @@ interface AuthContextValue {
   loading: boolean;
   notifications: Notification[];
   unreadCount: number;
+  wishlistIds: string[];
   login: (email: string, password: string) => Promise<User>;
   register: (payload: Record<string, unknown>) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
+  toggleWishlist: (productId: string) => Promise<boolean | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -24,6 +26,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+
+  const fetchWishlist = async (role?: string) => {
+    if (role !== 'BUYER') {
+      setWishlistIds([]);
+      return;
+    }
+    try {
+      const { data } = await api.get('/marketplace/wishlist');
+      setWishlistIds((data.items || []).map((w: any) => w.productId));
+    } catch {
+      // ignore if unavailable
+    }
+  };
 
   const fetchNotifications = async () => {
     try {
@@ -45,7 +61,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { data } = await api.get('/auth/me');
       setUser(data.user);
-      await fetchNotifications();
+      await Promise.all([fetchNotifications(), fetchWishlist(data.user?.role)]);
     } catch {
       localStorage.removeItem('kisankart_token');
       setToken(null);
@@ -82,7 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('kisankart_token', data.token);
     setToken(data.token);
     setUser(data.user);
-    await fetchNotifications();
+    await Promise.all([fetchNotifications(), fetchWishlist(data.user?.role)]);
     return data.user;
   };
 
@@ -100,6 +116,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setNotifications([]);
     setUnreadCount(0);
+    setWishlistIds([]);
+  };
+
+  const toggleWishlist = async (productId: string): Promise<boolean | null> => {
+    if (!user || user.role !== 'BUYER') return null;
+    try {
+      const { data } = await api.post('/marketplace/wishlist', { productId });
+      const wished = Boolean(data.wished);
+      setWishlistIds((prev) =>
+        wished ? (prev.includes(productId) ? prev : [...prev, productId]) : prev.filter((id) => id !== productId)
+      );
+      return wished;
+    } catch {
+      return null;
+    }
   };
 
   const markAllNotificationsRead = async () => {
@@ -116,11 +147,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         notifications,
         unreadCount,
+        wishlistIds,
         login,
         register,
         logout,
         refreshUser,
         markAllNotificationsRead,
+        toggleWishlist,
       }}
     >
       {children}

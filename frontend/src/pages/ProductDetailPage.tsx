@@ -12,7 +12,6 @@ import {
   Users,
   CheckCircle2,
   ArrowLeft,
-  ArrowRight,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
@@ -23,9 +22,10 @@ import { useLanguage } from '../context/LanguageContext';
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, wishlistIds, toggleWishlist } = useAuth();
   const { t, tCategory } = useLanguage();
   const navigate = useNavigate();
+  const isWished = id ? wishlistIds.includes(id) : false;
 
   const [product, setProduct] = useState<Product | null>(null);
   const [comparisons, setComparisons] = useState<Product[]>([]);
@@ -72,13 +72,8 @@ export const ProductDetailPage: React.FC = () => {
 
   const handleWishlist = async () => {
     if (!user) return navigate('/login');
-    if (user.role !== 'BUYER') return setFeedback('Please log in as a Buyer to save items to wishlist.');
-    try {
-      const { data } = await api.post('/marketplace/wishlist', { productId: product!.id });
-      setFeedback(data.wished ? 'Saved to wishlist!' : 'Removed from wishlist.');
-    } catch (err: any) {
-      setFeedback(err.response?.data?.error || 'Could not update wishlist.');
-    }
+    if (user.role !== 'BUYER') return;
+    await toggleWishlist(product!.id);
   };
 
   const handleOfferSubmit = async (e: React.FormEvent) => {
@@ -144,24 +139,15 @@ export const ProductDetailPage: React.FC = () => {
     <div className="min-h-screen bg-cream-100">
       <Navbar />
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Back / Forward Navigation Bar */}
+        {/* Back Navigation Bar */}
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => window.history.back()}
-              className="btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back
-            </button>
-            <button
-              type="button"
-              onClick={() => window.history.forward()}
-              className="btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
-            >
-              Forward <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => window.history.back()}
+            className="btn-secondary min-h-[38px] px-3 py-1.5 text-xs"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back
+          </button>
           <Link to="/marketplace" className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-700 hover:underline">
             <ArrowLeft className="h-3.5 w-3.5" /> {t('backToMarketplace')}
           </Link>
@@ -188,14 +174,16 @@ export const ProductDetailPage: React.FC = () => {
 
         <div className="grid gap-8 lg:grid-cols-2">
           <div className="card overflow-hidden">
-            <img
-              src={primaryImg}
-              alt={product.name}
-              onError={(e) => {
-                e.currentTarget.src = '/images/hero-farm.jpg';
-              }}
-              className="h-96 w-full object-cover"
-            />
+            <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100 sm:h-[420px] sm:aspect-auto">
+              <img
+                src={primaryImg}
+                alt={product.name}
+                onError={(e) => {
+                  e.currentTarget.src = '/images/hero-farm.jpg';
+                }}
+                className="h-full w-full object-cover object-center"
+              />
+            </div>
           </div>
 
           <div className="card flex flex-col justify-between p-6 sm:p-8">
@@ -292,10 +280,17 @@ export const ProductDetailPage: React.FC = () => {
                   </button>
                   <button
                     onClick={handleWishlist}
-                    className="btn-secondary min-h-[44px] px-3.5"
+                    className={`btn-secondary min-h-[44px] px-3.5 ${
+                      isWished ? 'border-red-200 bg-red-50 hover:bg-red-100' : ''
+                    }`}
+                    aria-label={isWished ? 'Remove from wishlist' : 'Add to wishlist'}
                     title={t('wishlist')}
                   >
-                    <Heart className="h-4 w-4" />
+                    <Heart
+                      className={`h-5 w-5 transition ${
+                        isWished ? 'fill-red-500 text-red-500' : 'text-slate-600'
+                      }`}
+                    />
                   </button>
                 </div>
               </div>

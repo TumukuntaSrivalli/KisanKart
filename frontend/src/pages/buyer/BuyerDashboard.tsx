@@ -24,7 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const BuyerDashboard: React.FC = () => {
-  const { user } = useAuth();
+  const { user, toggleWishlist } = useAuth();
   const { t, tStatus } = useLanguage();
   const [stats, setStats] = useState<any>({});
   const [spendingChart, setSpendingChart] = useState<any[]>([]);
@@ -209,30 +209,45 @@ export const BuyerDashboard: React.FC = () => {
               ) : (
                 <>
                   <div className="mt-4 divide-y divide-slate-100">
-                    {cart.map((item) => (
-                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
-                        <div>
-                          <p className="font-display font-bold text-slate-900">{item.product.name}</p>
-                          <p className="text-xs text-slate-500">
-                            {item.product.farmer?.farmName} • ₹{item.product.pricePerUnit}/{item.product.unit}
-                          </p>
+                    {cart.map((item) => {
+                      const img = item.product?.images?.[0]?.url || '/images/hero-farm.jpg';
+                      return (
+                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
+                          <div className="flex items-center gap-3.5">
+                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+                              <img
+                                src={img}
+                                alt={item.product.name}
+                                onError={(e) => {
+                                  e.currentTarget.src = '/images/hero-farm.jpg';
+                                }}
+                                className="h-full w-full object-cover object-center"
+                              />
+                            </div>
+                            <div>
+                              <p className="font-display font-bold text-slate-900">{item.product.name}</p>
+                              <p className="text-xs text-slate-500">
+                                {item.product.farmer?.farmName} • ₹{item.product.pricePerUnit}/{item.product.unit}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm font-semibold">
+                              {item.quantity} {item.product.unit} = ₹{(item.quantity * item.product.pricePerUnit).toLocaleString('en-IN')}
+                            </span>
+                            <button
+                              onClick={async () => {
+                                await api.delete(`/marketplace/cart/${item.productId}`);
+                                loadAll();
+                              }}
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-sm font-semibold">
-                            {item.quantity} {item.product.unit} = ₹{(item.quantity * item.product.pricePerUnit).toLocaleString('en-IN')}
-                          </span>
-                          <button
-                            onClick={async () => {
-                              await api.delete(`/marketplace/cart/${item.productId}`);
-                              loadAll();
-                            }}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                   <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
                     <div>
@@ -259,15 +274,57 @@ export const BuyerDashboard: React.FC = () => {
           path="wishlist"
           element={
             <div className="card p-6">
-              <h2 className="font-display text-xl font-bold text-slate-900">{t('savedWishlistTitle')}</h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                {wishlist.map((w) => (
-                  <Link key={w.id} to={`/products/${w.productId}`} className="rounded-xl border border-slate-200 p-4 hover:border-forest-400">
-                    <p className="font-display font-bold text-slate-900">{w.product.name}</p>
-                    <p className="text-xs text-slate-500">{w.product.farmer?.farmName} • ₹{w.product.pricePerUnit}/{w.product.unit}</p>
-                  </Link>
-                ))}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-xl font-bold text-slate-900">{t('savedWishlistTitle')}</h2>
+                <Link to="/marketplace" className="btn-secondary py-1.5 px-3 text-xs">
+                  <ArrowLeft className="h-3.5 w-3.5" /> Go Back to Products
+                </Link>
               </div>
+              {wishlist.length === 0 ? (
+                <div className="py-10 text-center text-sm text-slate-500">
+                  No saved items yet. Tap the heart icon on any product to save it here.
+                </div>
+              ) : (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {wishlist.map((w) => {
+                    const img = w.product?.images?.[0]?.url || '/images/hero-farm.jpg';
+                    return (
+                      <div key={w.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:border-forest-400 hover:shadow-sm">
+                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
+                          <Link to={`/products/${w.productId}`}>
+                            <img
+                              src={img}
+                              alt={w.product.name}
+                              onError={(e) => {
+                                e.currentTarget.src = '/images/hero-farm.jpg';
+                              }}
+                              className="h-full w-full object-cover object-center transition duration-300 group-hover:scale-105"
+                            />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await toggleWishlist(w.productId);
+                              setWishlist((prev) => prev.filter((item) => item.productId !== w.productId));
+                            }}
+                            aria-label="Remove from wishlist"
+                            className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 shadow-sm transition hover:scale-110"
+                          >
+                            <Heart className="h-4 w-4 fill-red-500 text-red-500" />
+                          </button>
+                        </div>
+                        <Link to={`/products/${w.productId}`} className="block p-4">
+                          <p className="line-clamp-1 font-display font-bold text-slate-900">{w.product.name}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">{w.product.farmer?.farmName}</p>
+                          <p className="mt-1.5 font-display text-sm font-extrabold text-forest-700">
+                            ₹{w.product.pricePerUnit}/{w.product.unit}
+                          </p>
+                        </Link>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           }
         />
