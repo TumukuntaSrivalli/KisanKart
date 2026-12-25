@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Routes, Route } from '../../router/Router';
 import {
   LayoutDashboard,
@@ -34,6 +34,10 @@ export const FarmerDashboard: React.FC = () => {
   const [requirements, setRequirements] = useState<BuyerRequirement[]>([]);
   const [counterInputs, setCounterInputs] = useState<Record<string, string>>({});
   const [toast, setToast] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const sidebarItems: SidebarItem[] = [
     { label: t('overview'), to: '/farmer', icon: LayoutDashboard },
@@ -90,6 +94,73 @@ export const FarmerDashboard: React.FC = () => {
     setToast(msg);
     setTimeout(() => setToast(''), 4000);
   };
+
+  const closeLiveCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  };
+
+  const openLiveCamera = async () => {
+    setCameraError('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      notifyToast('Live camera is not supported on this browser. Please use Upload from Gallery.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      }, 50);
+    } catch {
+      setCameraError('Camera permission denied or no camera found. Please allow camera access or use Upload from Gallery.');
+      notifyToast('Could not access camera. Please allow permission in your browser.');
+    }
+  };
+
+  const captureLivePhoto = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) return;
+    const maxDim = 900;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (width > maxDim || height > maxDim) {
+      if (width > height) {
+        height = Math.round((height * maxDim) / width);
+        width = maxDim;
+      } else {
+        width = Math.round((width * maxDim) / height);
+        height = maxDim;
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx?.drawImage(video, 0, 0, width, height);
+    const compressed = canvas.toDataURL('image/jpeg', 0.8);
+    setNewProd((prev) => ({ ...prev, imageUrl: compressed }));
+    closeLiveCamera();
+    notifyToast('Live photo captured!');
+  };
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
 
   const handleImageFile = (file?: File) => {
     if (!file) return;
@@ -378,17 +449,14 @@ export const FarmerDashboard: React.FC = () => {
                       <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                         <p className="text-xs text-slate-600">{t('photoHint')}</p>
                         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                          <label className="btn-primary min-h-[44px] flex-1 cursor-pointer py-2 px-4 text-xs sm:flex-none">
+                          <button
+                            type="button"
+                            onClick={openLiveCamera}
+                            className="btn-primary min-h-[44px] flex-1 py-2 px-4 text-xs sm:flex-none"
+                          >
                             <Camera className="h-4 w-4" />
                             <span>{t('takePhoto')}</span>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              capture="environment"
-                              className="hidden"
-                              onChange={(e) => handleImageFile(e.target.files?.[0])}
-                            />
-                          </label>
+                          </button>
                           <label className="btn-secondary min-h-[44px] flex-1 cursor-pointer py-2 px-4 text-xs sm:flex-none">
                             <ImagePlus className="h-4 w-4" />
                             <span>{t('uploadGallery')}</span>
@@ -596,6 +664,44 @@ export const FarmerDashboard: React.FC = () => {
           }
         />
       </Routes>
+
+      {cameraOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+          <div className="card w-full max-w-lg overflow-hidden bg-white p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
+                <Camera className="h-5 w-5 text-forest-600" /> {t('takePhoto')}
+              </h3>
+              <button
+                type="button"
+                onClick={closeLiveCamera}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                aria-label="Close camera"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="overflow-hidden rounded-2xl bg-slate-950">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="aspect-[4/3] w-full object-cover object-center"
+              />
+            </div>
+            {cameraError && <p className="mt-2 text-xs text-red-600">{cameraError}</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={closeLiveCamera} className="btn-secondary py-2 px-4 text-xs">
+                {t('cancel')}
+              </button>
+              <button type="button" onClick={captureLivePhoto} className="btn-primary py-2 px-5 text-xs">
+                <Camera className="h-4 w-4" /> Capture Photo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 };
