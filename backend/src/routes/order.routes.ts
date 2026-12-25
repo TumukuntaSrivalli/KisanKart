@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
 import { query, execute, withTransaction, parseJson, isDbReady } from '../config/db';
-import { demoOrders, demoOffers, demoRequirements, demoWishlist, demoCart, demoProducts, demoInvoices, demoUsers } from '../data/demoStore';
+import { demoOrders, demoOffers, demoRequirements, demoWishlist, demoCart, demoProducts, demoInvoices, demoUsers, demoFarmers } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
@@ -340,6 +340,78 @@ router.patch('/:id/status', authenticate, authorize('FARMER', 'DELIVERY_MANAGER'
     });
 
     res.json({ message: 'Order status updated', status });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/confirm-received', authenticate, authorize('BUYER'), async (req: AuthRequest, res, next) => {
+  try {
+    const { receivedLocation, note } = req.body;
+    if (!isDbReady) {
+      const ord = demoOrders.find((o) => o.id === req.params.id);
+      if (!ord) throw new AppError('Order not found', 404);
+      if (ord.buyerId !== req.user!.buyerProfileId) throw new AppError('Not authorized', 403);
+      ord.receivedConfirmed = true;
+      if (ord.status !== 'PAYMENT_COMPLETED') ord.status = 'DELIVERED';
+      const loc = receivedLocation || ord.delivery?.currentLocation || ord.deliveryAddress;
+      if (ord.delivery) {
+        ord.delivery.currentLocation = loc;
+        ord.delivery.status = 'DELIVERED';
+      } else {
+        ord.delivery = {
+          status: 'DELIVERED',
+          partnerName: 'Vikram Goud',
+          partnerPhone: '+91 98490 77889',
+          currentLocation: loc,
+        };
+      }
+      ord.statusTimeline.push({
+        status: 'ORDER_RECEIVED',
+        timestamp: new Date().toISOString(),
+        note: note || `Order received by ${ord.buyer?.businessName} at ${loc}`,
+      });
+
+      const farmer = demoFarmers.find((f) => f.id === ord.farmerId);
+      if (farmer?.userId) {
+        await createNotification({
+          userId: farmer.userId,
+          title: `Order Received: ${ord.orderNumber}`,
+          message: `Statement: ${ord.buyer?.businessName} has confirmed receiving ${ord.orderNumber} at ${loc}.${note ? ` Note: ${note}` : ''}`,
+          type: 'ORDER',
+          link: '/farmer/orders',
+        });
+      }
+
+      return res.json({ message: 'Order received statement sent to farmer!', order: ord });
+    }
+
+    const rows = await query<RowDataPacket[]>(
+      `SELECT o.*, fp.userId AS farmerUserId, bp.businessName
+       FROM Orders o
+       JOIN FarmerProfiles fp ON fp.id = o.farmerId
+       JOIN BuyerProfiles bp ON bp.id = o.buyerId
+       WHERE o.id = ? LIMIT 1`,
+      [req.params.id]
+    );
+    const order = rows[0];
+    if (!order || order.buyerId !== req.user!.buyerProfileId) throw new AppError('Order not found', 404);
+    const loc = receivedLocation || order.deliveryAddress;
+    const timeline = parseJson<Array<Record<string, unknown>>>(order.statusTimeline, []);
+    timeline.push({
+      status: 'ORDER_RECEIVED',
+      timestamp: new Date().toISOString(),
+      note: note || `Order received by ${order.businessName} at ${loc}`,
+    });
+    await execute(`UPDATE Orders SET status = 'DELIVERED', statusTimeline = ? WHERE id = ?`, [JSON.stringify(timeline), order.id]);
+    await createNotification({
+      userId: order.farmerUserId,
+      title: `Order Received: ${order.orderNumber}`,
+      message: `Statement: ${order.businessName} has confirmed receiving ${order.orderNumber} at ${loc}.${note ? ` Note: ${note}` : ''}`,
+      type: 'ORDER',
+      link: '/farmer/orders',
+    });
+    res.json({ message: 'Order received statement sent to farmer!' });
   } catch (err) {
     next(err);
   }

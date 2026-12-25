@@ -16,6 +16,9 @@ import {
   Star,
   ArrowLeft,
   CheckCircle2,
+  MapPin,
+  Navigation,
+  Truck,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -45,6 +48,9 @@ export const BuyerDashboard: React.FC = () => {
   const [issueSubject, setIssueSubject] = useState('');
   const [issueDesc, setIssueDesc] = useState('');
   const [reorderSuccess, setReorderSuccess] = useState<{ orderNumber: string; itemCount: number } | null>(null);
+  const [receiveTarget, setReceiveTarget] = useState<{ orderId: string; orderNumber: string; farmerName: string } | null>(null);
+  const [receiveLocation, setReceiveLocation] = useState('');
+  const [receiveNote, setReceiveNote] = useState('');
 
   const sidebarItems: SidebarItem[] = [
     { label: t('overview'), to: '/buyer', icon: LayoutDashboard },
@@ -500,7 +506,44 @@ export const BuyerDashboard: React.FC = () => {
                     ))}
                   </div>
 
+                  {o.delivery && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-forest-50/70 px-3.5 py-2.5 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1 font-semibold text-forest-800">
+                        <Truck className="h-3.5 w-3.5" />
+                        Partner: {o.delivery.partnerName || 'Assigned'}
+                        {o.delivery.partnerPhone ? ` (${o.delivery.partnerPhone})` : ''}
+                      </span>
+                      {o.delivery.currentLocation && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-harvest-800">
+                          <Navigation className="h-3.5 w-3.5" />
+                          Location: {o.delivery.currentLocation}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <div className="mt-3 flex flex-wrap gap-2">
+                    {!o.receivedConfirmed && ['OUT_FOR_DELIVERY', 'DELIVERED', 'PAYMENT_COMPLETED'].includes(o.status) && (
+                      <button
+                        onClick={() => {
+                          setReceiveTarget({
+                            orderId: o.id,
+                            orderNumber: o.orderNumber,
+                            farmerName: o.farmer?.farmName || 'Farmer',
+                          });
+                          setReceiveLocation(o.delivery?.currentLocation || o.deliveryAddress || '');
+                          setReceiveNote('');
+                        }}
+                        className="btn-primary py-1.5 text-xs"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Order Received
+                      </button>
+                    )}
+                    {o.receivedConfirmed && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-forest-100 px-3 py-1 text-xs font-bold text-forest-800">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Received • Statement Sent to Farmer
+                      </span>
+                    )}
                     {o.payment?.status === 'PENDING' && (
                       <button
                         onClick={async () => {
@@ -666,6 +709,69 @@ export const BuyerDashboard: React.FC = () => {
                         <ShoppingCart className="h-4 w-4" /> Go to Cart
                       </Link>
                     </div>
+                  </div>
+                </div>
+              )}
+              {receiveTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                  <div className="card w-full max-w-md p-6">
+                    <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                      <CheckCircle2 className="h-5 w-5 text-forest-600" />
+                      Confirm Parcel Received
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      This sends an official <strong>Order Received statement</strong> for{' '}
+                      <strong>{receiveTarget.orderNumber}</strong> directly to{' '}
+                      <strong>{receiveTarget.farmerName}</strong>.
+                    </p>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        try {
+                          await api.post(`/orders/${receiveTarget.orderId}/confirm-received`, {
+                            receivedLocation: receiveLocation,
+                            note: receiveNote,
+                          });
+                          notifyToast(`Order received statement sent to ${receiveTarget.farmerName}!`);
+                          setReceiveTarget(null);
+                          loadAll();
+                        } catch (err: any) {
+                          notifyToast(err.response?.data?.error || 'Could not confirm receipt.');
+                        }
+                      }}
+                      className="mt-4 space-y-4"
+                    >
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          <MapPin className="mr-1 inline h-3.5 w-3.5 text-forest-600" /> Delivery / Received Location
+                        </label>
+                        <input
+                          required
+                          value={receiveLocation}
+                          onChange={(e) => setReceiveLocation(e.target.value)}
+                          placeholder="e.g. Jubilee Hills Store, Hyderabad"
+                          className="input"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Note for Farmer (Optional)</label>
+                        <textarea
+                          rows={3}
+                          value={receiveNote}
+                          onChange={(e) => setReceiveNote(e.target.value)}
+                          placeholder="E.g., All crates received in fresh condition."
+                          className="input"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setReceiveTarget(null)} className="btn-secondary">
+                          {t('cancel')}
+                        </button>
+                        <button type="submit" className="btn-primary">
+                          Send Statement to Farmer
+                        </button>
+                      </div>
+                    </form>
                   </div>
                 </div>
               )}

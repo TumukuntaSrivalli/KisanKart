@@ -497,7 +497,14 @@ export const demoOrders: any[] = [
     buyer: { id: 'buyer-1', businessName: 'FreshMart Supermarkets Pvt Ltd' },
     farmer: { id: 'farmer-1', farmName: 'Sri Sai Ram Organic Farms' },
     payment: { status: 'COMPLETED', method: 'UPI', transactionId: 'TXN-KK-99887766' },
-    delivery: { status: 'DELIVERED', partnerName: 'Vikram Goud' },
+    delivery: {
+      status: 'DELIVERED',
+      partnerName: 'Vikram Goud',
+      partnerPhone: '+91 98490 77889',
+      vehicleNumber: 'TS 07 UB 4521',
+      currentLocation: 'Delivered at Jubilee Hills Rd 36, Hyderabad',
+    },
+    receivedConfirmed: true,
     items: [{ id: 'oi-1', productId: 'prod-1', productName: 'Desi Hybrid Tomatoes (Grade A+)', quantity: 500, unit: 'KG', unitPrice: 25, totalPrice: 12500, batchCode: 'KK-TOM-2026-01' }],
   },
   {
@@ -526,18 +533,49 @@ export const demoOrders: any[] = [
   },
 ];
 
+export const demoDeliveryPartners: any[] = [
+  {
+    id: 'del-1',
+    fullName: 'Vikram Goud',
+    phone: '+91 98490 77889',
+    vehicleType: 'Refrigerated Mini Truck (Tata Ace)',
+    vehicleNumber: 'TS 07 UB 4521',
+    serviceAreas: ['Hyderabad', 'Rangareddy', 'Medchal–Malkajgiri', 'Sangareddy'],
+  },
+  {
+    id: 'del-2',
+    fullName: 'Suresh Naik',
+    phone: '+91 98491 44552',
+    vehicleType: 'Covered Pickup Van (Bolero)',
+    vehicleNumber: 'TS 08 EA 7820',
+    serviceAreas: ['Hyderabad', 'Sangareddy', 'Vikarabad', 'Nalgonda'],
+  },
+  {
+    id: 'del-3',
+    fullName: 'Mahesh Yadav',
+    phone: '+91 98492 66118',
+    vehicleType: '3-Ton Cold Cargo Truck',
+    vehicleNumber: 'TS 09 UC 3319',
+    serviceAreas: ['Hyderabad', 'Nalgonda', 'Mahabubnagar', 'Rangareddy'],
+  },
+];
+
 export const demoDeliveries: any[] = [
   {
     id: 'del-rec-1',
     orderId: 'ord-1',
     partnerName: 'Vikram Goud',
     partnerPhone: '+91 98490 77889',
+    vehicleNumber: 'TS 07 UB 4521',
+    currentLocation: 'Delivered at Jubilee Hills Rd 36, Hyderabad',
     pickupAddress: 'Survey No. 42, Aloor Village, Chevella, Rangareddy',
     deliveryAddress: 'Plot 88, Jubilee Hills Road No. 36, Hyderabad',
     estimatedDate: new Date(Date.now() - 3.7 * 86400000).toISOString(),
     deliveredAt: new Date(Date.now() - 3.7 * 86400000).toISOString(),
     status: 'DELIVERED',
-    trackingNotes: [],
+    trackingNotes: [
+      { status: 'DELIVERED', note: 'Parcel handed over & signed at FreshMart Jubilee Hills', location: 'Jubilee Hills Rd 36, Hyderabad', timestamp: new Date(Date.now() - 3.7 * 86400000).toISOString() },
+    ],
     order: { orderNumber: 'KK-ORD-2026-1001', deliveryDistrict: 'Hyderabad', buyer: { businessName: 'FreshMart Supermarkets Pvt Ltd' }, farmer: { farmName: 'Sri Sai Ram Organic Farms' } },
   },
 ];

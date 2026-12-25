@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
 import { query, execute, parseJson, isDbReady } from '../config/db';
-import { demoDeliveries, demoOrders } from '../data/demoStore';
+import { demoDeliveries, demoDeliveryPartners, demoOrders, demoFarmers } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
@@ -14,7 +14,7 @@ router.get('/', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (_re
     if (!isDbReady) {
       const assignedIds = new Set(demoDeliveries.map((d) => d.orderId));
       const readyOrders = demoOrders.filter((o) => !assignedIds.has(o.id) && ['FARMER_ACCEPTED', 'PREPARING_PRODUCTS', 'READY_FOR_PICKUP'].includes(o.status));
-      return res.json({ deliveries: demoDeliveries, readyOrders, partners: [] });
+      return res.json({ deliveries: demoDeliveries, readyOrders, partners: demoDeliveryPartners });
     }
     const [deliveries, readyOrders, partners] = await Promise.all([
       query<RowDataPacket[]>(
@@ -62,19 +62,39 @@ router.post('/assign/:orderId', authenticate, authorize('DELIVERY_MANAGER', 'ADM
     if (!isDbReady) {
       const ord = demoOrders.find((o) => o.id === req.params.orderId);
       if (!ord) throw new AppError('Order not found', 404);
-      const { partnerName = 'Vikram Goud', partnerPhone = '+91 98490 77889' } = req.body;
-      demoDeliveries.unshift({
+      const selectedPartner = demoDeliveryPartners.find((p) => p.id === req.body.deliveryProfileId) || demoDeliveryPartners[0];
+      const partnerName = req.body.partnerName || selectedPartner.fullName;
+      const partnerPhone = req.body.partnerPhone || selectedPartner.phone;
+      const vehicleNumber = req.body.vehicleNumber || selectedPartner.vehicleNumber;
+      const farmer = demoFarmers.find((f) => f.id === ord.farmerId);
+      const pickupAddress = farmer?.address || 'Telangana Farm Hub';
+      const newDelivery = {
         id: crypto.randomUUID(),
         orderId: ord.id,
+        deliveryProfileId: selectedPartner.id,
         partnerName,
         partnerPhone,
-        pickupAddress: 'Telangana Farm Hub',
+        vehicleNumber,
+        currentLocation: `Assigned at ${farmer?.district || 'Telangana'} pickup hub`,
+        pickupAddress,
         deliveryAddress: ord.deliveryAddress,
+        estimatedDate: req.body.estimatedDate || new Date(Date.now() + 86400000).toISOString(),
         status: 'ASSIGNED',
-        trackingNotes: [],
+        trackingNotes: [
+          { status: 'ASSIGNED', note: `Allocated to ${partnerName} (${vehicleNumber})`, location: farmer?.district || 'Telangana', timestamp: new Date().toISOString() },
+        ],
         order: { orderNumber: ord.orderNumber, deliveryDistrict: ord.deliveryDistrict, buyer: ord.buyer, farmer: ord.farmer },
-      });
-      return res.status(201).json({ message: 'Delivery assigned' });
+      };
+      demoDeliveries.unshift(newDelivery);
+      ord.delivery = {
+        id: newDelivery.id,
+        partnerName,
+        partnerPhone,
+        vehicleNumber,
+        currentLocation: newDelivery.currentLocation,
+        status: 'ASSIGNED',
+      };
+      return res.status(201).json({ message: 'Delivery assigned', delivery: newDelivery });
     }
     const rows = await query<RowDataPacket[]>(
       `SELECT o.*, fp.address AS farmerAddress, bp.userId AS buyerUserId
@@ -113,14 +133,60 @@ router.post('/assign/:orderId', authenticate, authorize('DELIVERY_MANAGER', 'ADM
 
 router.patch('/:id', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async (req, res, next) => {
   try {
-    const { status, estimatedDate, proofOfDeliveryUrl, issueReport, note } = req.body;
+    const { status, estimatedDate, proofOfDeliveryUrl, issueReport, note, currentLocation } = req.body;
     if (!isDbReady) {
       const d = demoDeliveries.find((item) => item.id === req.params.id);
       if (!d) throw new AppError('Delivery record not found', 404);
       if (status) d.status = status;
+      if (currentLocation !== undefined) d.currentLocation = currentLocation;
       if (issueReport !== undefined) d.issueReport = issueReport;
       if (proofOfDeliveryUrl) d.proofOfDeliveryUrl = proofOfDeliveryUrl;
-      return res.json({ message: 'Delivery updated' });
+      if (status === 'DELIVERED') d.deliveredAt = new Date().toISOString();
+      d.trackingNotes = Array.isArray(d.trackingNotes) ? d.trackingNotes : [];
+      d.trackingNotes.push({
+        status: status || d.status,
+        note: issueReport || note || (currentLocation ? `Live location: ${currentLocation}` : 'Status updated'),
+        location: currentLocation || d.currentLocation,
+        timestamp: new Date().toISOString(),
+      });
+
+      const ord = demoOrders.find((o) => o.id === d.orderId);
+      if (ord) {
+        ord.delivery = {
+          ...(ord.delivery || {}),
+          partnerName: d.partnerName,
+          partnerPhone: d.partnerPhone,
+          vehicleNumber: d.vehicleNumber,
+          currentLocation: d.currentLocation,
+          status: d.status,
+        };
+        const orderStatusMap: Record<string, string> = {
+          PICKED_UP: 'PICKED_UP',
+          OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
+          DELIVERED: 'DELIVERED',
+        };
+        if (status && orderStatusMap[status]) {
+          ord.status = orderStatusMap[status];
+          ord.statusTimeline.push({
+            status: orderStatusMap[status],
+            timestamp: new Date().toISOString(),
+            note: currentLocation ? `${orderStatusMap[status].replace(/_/g, ' ')} • ${currentLocation}` : `Delivery ${status}`,
+          });
+        }
+        if (status === 'DELIVERED') {
+          const farmer = demoFarmers.find((f) => f.id === ord.farmerId);
+          if (farmer?.userId) {
+            await createNotification({
+              userId: farmer.userId,
+              title: `Parcel Delivered: ${ord.orderNumber}`,
+              message: `Order ${ord.orderNumber} has been delivered to ${ord.buyer?.businessName}${d.currentLocation ? ` at ${d.currentLocation}` : ''}.`,
+              type: 'DELIVERY',
+              link: '/farmer/orders',
+            });
+          }
+        }
+      }
+      return res.json({ message: 'Delivery updated', delivery: d });
     }
     const rows = await query<RowDataPacket[]>(
       `SELECT d.*, o.orderNumber, o.statusTimeline, bp.userId AS buyerUserId

@@ -193,6 +193,8 @@ export interface Order {
     id: string;
     partnerName?: string;
     partnerPhone?: string;
+    vehicleNumber?: string;
+    currentLocation?: string;
     pickupAddress: string;
     deliveryAddress: string;
     estimatedDate?: string;
@@ -201,6 +203,7 @@ export interface Order {
     proofOfDeliveryUrl?: string;
     issueReport?: string;
   };
+  receivedConfirmed?: boolean;
   invoice?: {
     id: string;
     invoiceNumber: string;

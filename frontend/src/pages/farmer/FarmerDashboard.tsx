@@ -14,6 +14,9 @@ import {
   Camera,
   ImagePlus,
   X,
+  Truck,
+  Navigation,
+  CheckCircle2,
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -608,10 +611,32 @@ export const FarmerDashboard: React.FC = () => {
                         {o.buyer?.businessName} • <strong className="text-forest-700">₹{o.subtotal.toLocaleString('en-IN')}</strong>
                       </p>
                     </div>
-                    <span className="rounded-full bg-forest-50 px-3 py-1 text-xs font-bold text-forest-700">
-                      {tStatus(o.status)}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {o.receivedConfirmed && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-forest-600 px-3 py-1 text-xs font-bold text-white">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Order Received by Buyer
+                        </span>
+                      )}
+                      <span className="rounded-full bg-forest-50 px-3 py-1 text-xs font-bold text-forest-700">
+                        {tStatus(o.status)}
+                      </span>
+                    </div>
                   </div>
+                  {o.delivery && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-cream-50 px-3.5 py-2 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1 font-semibold text-forest-800">
+                        <Truck className="h-3.5 w-3.5" />
+                        Allocated: {o.delivery.partnerName || 'Assigned'}
+                        {o.delivery.partnerPhone ? ` (${o.delivery.partnerPhone})` : ''}
+                      </span>
+                      {o.delivery.currentLocation && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-harvest-800">
+                          <Navigation className="h-3.5 w-3.5" />
+                          Live Location: {o.delivery.currentLocation}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {o.status === 'ORDER_PLACED' && (
                       <button onClick={() => updateOrderStatus(o.id, 'FARMER_ACCEPTED')} className="btn-primary py-1.5 text-xs">
