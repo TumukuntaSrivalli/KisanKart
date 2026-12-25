@@ -39,6 +39,10 @@ export const BuyerDashboard: React.FC = () => {
   const [reviewTarget, setReviewTarget] = useState<{ orderId: string; productId: string; name: string } | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [issueTarget, setIssueTarget] = useState<{ orderId: string; orderNumber: string } | null>(null);
+  const [issueType, setIssueType] = useState('QUALITY_MISMATCH');
+  const [issueSubject, setIssueSubject] = useState('');
+  const [issueDesc, setIssueDesc] = useState('');
 
   const sidebarItems: SidebarItem[] = [
     { label: t('overview'), to: '/buyer', icon: LayoutDashboard },
@@ -138,6 +142,26 @@ export const BuyerDashboard: React.FC = () => {
       setReviewComment('');
     } catch (err: any) {
       notifyToast(err.response?.data?.error || 'Could not submit review.');
+    }
+  };
+
+  const handleSubmitIssue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!issueTarget) return;
+    try {
+      await api.post('/engagement/complaints', {
+        orderId: issueTarget.orderId,
+        type: issueType,
+        subject: issueSubject.trim() || `Issue with ${issueTarget.orderNumber}`,
+        description: issueDesc.trim(),
+      });
+      notifyToast('Your issue has been reported to Admin!');
+      setIssueTarget(null);
+      setIssueType('QUALITY_MISMATCH');
+      setIssueSubject('');
+      setIssueDesc('');
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not submit complaint.');
     }
   };
 
@@ -488,18 +512,11 @@ export const BuyerDashboard: React.FC = () => {
                       </button>
                     )}
                     <button
-                      onClick={async () => {
-                        try {
-                          await api.post('/engagement/complaints', {
-                            orderId: o.id,
-                            type: 'QUALITY_MISMATCH',
-                            subject: `Issue with ${o.orderNumber}`,
-                            description: 'Reported via buyer order history for admin review.',
-                          });
-                          notifyToast('Dispute/complaint submitted to Admin!');
-                        } catch (err: any) {
-                          notifyToast(err.response?.data?.error || 'Could not submit complaint.');
-                        }
+                      onClick={() => {
+                        setIssueTarget({ orderId: o.id, orderNumber: o.orderNumber });
+                        setIssueType('QUALITY_MISMATCH');
+                        setIssueSubject(`Issue with ${o.orderNumber}`);
+                        setIssueDesc('');
                       }}
                       className="btn-secondary py-1.5 text-xs text-amber-700"
                     >
@@ -552,6 +569,63 @@ export const BuyerDashboard: React.FC = () => {
                       <div className="flex justify-end gap-2">
                         <button type="button" onClick={() => setReviewTarget(null)} className="btn-secondary">{t('cancel')}</button>
                         <button type="submit" className="btn-primary">{t('submitReview')}</button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+              {issueTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                  <div className="card w-full max-w-md p-6">
+                    <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
+                      <AlertTriangle className="h-5 w-5 text-amber-600" />
+                      {t('reportIssue')} — {issueTarget.orderNumber}
+                    </h3>
+                    <form onSubmit={handleSubmitIssue} className="mt-4 space-y-4">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Issue Type</label>
+                        <select
+                          value={issueType}
+                          onChange={(e) => setIssueType(e.target.value)}
+                          className="input"
+                        >
+                          <option value="DAMAGED_GOODS">Damaged Goods</option>
+                          <option value="INCORRECT_QUANTITY">Incorrect Quantity</option>
+                          <option value="LATE_DELIVERY">Late Delivery</option>
+                          <option value="QUALITY_MISMATCH">Quality Mismatch</option>
+                          <option value="PAYMENT_ISSUE">Payment Issue</option>
+                          <option value="OTHER">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Subject</label>
+                        <input
+                          required
+                          value={issueSubject}
+                          onChange={(e) => setIssueSubject(e.target.value)}
+                          placeholder="Brief summary of the issue"
+                          className="input"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Describe what happened</label>
+                        <textarea
+                          required
+                          minLength={5}
+                          rows={4}
+                          value={issueDesc}
+                          onChange={(e) => setIssueDesc(e.target.value)}
+                          placeholder="Explain the exact issue you faced with this order..."
+                          className="input"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setIssueTarget(null)} className="btn-secondary">
+                          {t('cancel')}
+                        </button>
+                        <button type="submit" className="btn-primary">
+                          Submit Issue
+                        </button>
                       </div>
                     </form>
                   </div>
