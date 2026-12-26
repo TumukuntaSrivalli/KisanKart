@@ -1,0 +1,50 @@
+services:
+  # 1. Backend API (Node.js + Express + Socket.IO)
+  - type: web
+    name: kisankart-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: JWT_SECRET
+        generateValue: true
+      # Set your deployed frontend URL after the static site is created (or use * for testing)
+      - key: CORS_ORIGIN
+        value: "*"
+      # Optional: Add your hosted MySQL 8.0 credentials (e.g. Aiven / Railway / PlanetScale).
+      # If left unset, the server automatically runs with the built-in demo store.
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: 3306
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: kisankart
+
+  # 2. Frontend Static Site (React + Vite + Tailwind)
+  - type: web
+    name: kisankart-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      # Replace with your deployed kisankart-backend URL after creation
+      - key: VITE_API_URL
+        sync: false
+      - key: VITE_SOCKET_URL
+        sync: false
