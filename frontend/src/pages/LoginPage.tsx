@@ -13,6 +13,14 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState<string | null>(null);
+
+  const navigateByRole = (role: string) => {
+    if (role === 'FARMER') navigate('/farmer');
+    else if (role === 'BUYER') navigate('/buyer');
+    else if (role === 'DELIVERY_MANAGER') navigate('/delivery');
+    else navigate('/admin');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,10 +28,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       const user = await login(email, password);
-      if (user.role === 'FARMER') navigate('/farmer');
-      else if (user.role === 'BUYER') navigate('/buyer');
-      else if (user.role === 'DELIVERY_MANAGER') navigate('/delivery');
-      else navigate('/admin');
+      navigateByRole(user.role);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {
@@ -31,9 +36,19 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const quickFill = (demoEmail: string) => {
+  const quickDemoLogin = async (demoEmail: string) => {
+    setError('');
     setEmail(demoEmail);
     setPassword('Password@123');
+    setDemoLoading(demoEmail);
+    try {
+      const user = await login(demoEmail, 'Password@123');
+      navigateByRole(user.role);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Demo login failed');
+    } finally {
+      setDemoLoading(null);
+    }
   };
 
   return (
@@ -93,17 +108,41 @@ export const LoginPage: React.FC = () => {
             <div className="mt-6 border-t border-slate-100 pt-5">
               <p className="mb-2.5 text-xs font-semibold text-slate-500">{t('quickDemo')}</p>
               <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <button type="button" onClick={() => quickFill('ramesh.farmer@kisankart.in')} className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50">
-                  <Sprout className="h-4 w-4 text-forest-600" /> {t('farmerDemo')}
+                <button
+                  type="button"
+                  disabled={Boolean(demoLoading) || loading}
+                  onClick={() => quickDemoLogin('ramesh.farmer@kisankart.in')}
+                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
+                >
+                  <Sprout className="h-4 w-4 text-forest-600" />
+                  {demoLoading === 'ramesh.farmer@kisankart.in' ? t('signingIn') : t('farmerDemo')}
                 </button>
-                <button type="button" onClick={() => quickFill('buyer@freshmart.in')} className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50">
-                  <Building2 className="h-4 w-4 text-harvest-600" /> {t('buyerDemo')}
+                <button
+                  type="button"
+                  disabled={Boolean(demoLoading) || loading}
+                  onClick={() => quickDemoLogin('buyer@freshmart.in')}
+                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
+                >
+                  <Building2 className="h-4 w-4 text-harvest-600" />
+                  {demoLoading === 'buyer@freshmart.in' ? t('signingIn') : t('buyerDemo')}
                 </button>
-                <button type="button" onClick={() => quickFill('delivery@kisankart.in')} className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50">
-                  <Truck className="h-4 w-4 text-forest-600" /> {t('deliveryDemo')}
+                <button
+                  type="button"
+                  disabled={Boolean(demoLoading) || loading}
+                  onClick={() => quickDemoLogin('delivery@kisankart.in')}
+                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
+                >
+                  <Truck className="h-4 w-4 text-forest-600" />
+                  {demoLoading === 'delivery@kisankart.in' ? t('signingIn') : t('deliveryDemo')}
                 </button>
-                <button type="button" onClick={() => quickFill('admin@kisankart.in')} className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50">
-                  <ShieldCheck className="h-4 w-4 text-forest-700" /> {t('adminDemo')}
+                <button
+                  type="button"
+                  disabled={Boolean(demoLoading) || loading}
+                  onClick={() => quickDemoLogin('admin@kisankart.in')}
+                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
+                >
+                  <ShieldCheck className="h-4 w-4 text-forest-700" />
+                  {demoLoading === 'admin@kisankart.in' ? t('signingIn') : t('adminDemo')}
                 </button>
               </div>
             </div>

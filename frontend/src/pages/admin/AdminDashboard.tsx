@@ -6,6 +6,9 @@ import {
   ShieldCheck,
   Tags,
   AlertTriangle,
+  Truck,
+  Navigation,
+  CheckCircle2,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -22,28 +25,32 @@ export const AdminDashboard: React.FC = () => {
   const [users, setUsers] = useState<any[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [complaints, setComplaints] = useState<any[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
   const [catName, setCatName] = useState('');
   const [toast, setToast] = useState('');
 
   const sidebarItems: SidebarItem[] = [
     { label: t('platformOverview'), to: '/admin', icon: LayoutDashboard },
+    { label: 'Orders & Deliveries', to: '/admin/orders', icon: Truck },
     { label: t('usersVerification'), to: '/admin/users', icon: Users },
     { label: t('categoriesTab'), to: '/admin/categories', icon: Tags },
     { label: t('disputesComplaints'), to: '/admin/complaints', icon: AlertTriangle },
   ];
 
   const loadAll = async () => {
-    const [dash, usr, cat, comp] = await Promise.all([
+    const [dash, usr, cat, comp, ord] = await Promise.all([
       api.get('/admin/dashboard'),
       api.get('/admin/users'),
       api.get('/categories'),
       api.get('/engagement/complaints'),
+      api.get('/orders'),
     ]);
     setStats(dash.data.stats || {});
     setDistrictChart(dash.data.districtChart || []);
     setUsers(usr.data.users || []);
     setCategories(cat.data.categories || []);
     setComplaints(comp.data.complaints || []);
+    setOrders(ord.data.orders || []);
   };
 
   useEffect(() => {
@@ -96,6 +103,64 @@ export const AdminDashboard: React.FC = () => {
                   </ResponsiveContainer>
                 </div>
               </div>
+            </div>
+          }
+        />
+
+        <Route
+          path="orders"
+          element={
+            <div className="space-y-4">
+              <h2 className="font-display text-xl font-bold text-slate-900">Orders & Delivery Monitoring</h2>
+              {orders.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-slate-500">No orders on the platform yet.</div>
+              ) : (
+                orders.map((o) => (
+                  <div key={o.id} className="card p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-display text-base font-bold text-slate-900">{o.orderNumber}</p>
+                        <p className="text-xs text-slate-500">
+                          {o.farmer?.farmName} → {o.buyer?.businessName} • <strong>₹{Number(o.totalAmount || 0).toLocaleString('en-IN')}</strong> • Payment: {tStatus(o.payment?.status)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {o.receivedConfirmed && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-forest-600 px-3 py-1 text-xs font-bold text-white">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Buyer Confirmed Receipt
+                          </span>
+                        )}
+                        <span className="rounded-full bg-forest-100 px-3 py-1 text-xs font-bold text-forest-700">
+                          {tStatus(o.status)}
+                        </span>
+                      </div>
+                    </div>
+                    {o.items && o.items.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {o.items.map((it: any) => (
+                          <span key={it.id} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+                            {it.productName} × {it.quantity} {it.unit}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-cream-50 px-3.5 py-2.5 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1 font-semibold text-forest-800">
+                        <Truck className="h-3.5 w-3.5" />
+                        {o.delivery?.partnerName
+                          ? `Partner: ${o.delivery.partnerName}${o.delivery.vehicleNumber ? ` (${o.delivery.vehicleNumber})` : ''}${o.delivery.partnerPhone ? ` • ${o.delivery.partnerPhone}` : ''}`
+                          : 'Awaiting delivery partner assignment'}
+                      </span>
+                      {o.delivery?.currentLocation && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-harvest-800">
+                          <Navigation className="h-3.5 w-3.5" />
+                          {o.delivery.currentLocation}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           }
         />

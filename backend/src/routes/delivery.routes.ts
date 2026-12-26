@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import { RowDataPacket } from 'mysql2/promise';
 import { query, execute, parseJson, isDbReady } from '../config/db';
-import { demoDeliveries, demoDeliveryPartners, demoOrders, demoFarmers } from '../data/demoStore';
+import { demoDeliveries, demoDeliveryPartners, demoOrders, demoFarmers, demoUsers } from '../data/demoStore';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { createNotification } from '../utils/notify';
@@ -94,6 +94,25 @@ router.post('/assign/:orderId', authenticate, authorize('DELIVERY_MANAGER', 'ADM
         currentLocation: newDelivery.currentLocation,
         status: 'ASSIGNED',
       };
+      const buyerUser = demoUsers.find((u) => u.buyerProfile?.id === ord.buyerId);
+      if (buyerUser?.id) {
+        await createNotification({
+          userId: buyerUser.id,
+          title: `Delivery Partner Assigned: ${ord.orderNumber}`,
+          message: `${partnerName} (${vehicleNumber}, ${partnerPhone}) has been assigned to deliver your order.`,
+          type: 'DELIVERY',
+          link: '/buyer/orders',
+        });
+      }
+      if (farmer?.userId) {
+        await createNotification({
+          userId: farmer.userId,
+          title: `Pickup Partner Assigned: ${ord.orderNumber}`,
+          message: `${partnerName} (${vehicleNumber}) will pick up ${ord.orderNumber} from ${farmer.farmName}.`,
+          type: 'DELIVERY',
+          link: '/farmer/orders',
+        });
+      }
       return res.status(201).json({ message: 'Delivery assigned', delivery: newDelivery });
     }
     const rows = await query<RowDataPacket[]>(
@@ -171,6 +190,20 @@ router.patch('/:id', authenticate, authorize('DELIVERY_MANAGER', 'ADMIN'), async
             status: orderStatusMap[status],
             timestamp: new Date().toISOString(),
             note: currentLocation ? `${orderStatusMap[status].replace(/_/g, ' ')} • ${currentLocation}` : `Delivery ${status}`,
+          });
+        }
+        const buyerUser = demoUsers.find((u) => u.buyerProfile?.id === ord.buyerId);
+        if (buyerUser?.id) {
+          await createNotification({
+            userId: buyerUser.id,
+            title: `Delivery Update: ${ord.orderNumber}`,
+            message: issueReport
+              ? `Delivery alert: ${issueReport}`
+              : currentLocation
+                ? `Status: ${String(status || d.status).replace(/_/g, ' ')} • Live location: ${currentLocation}`
+                : `Delivery status is now ${String(status || d.status).replace(/_/g, ' ')}.`,
+            type: 'DELIVERY',
+            link: '/buyer/orders',
           });
         }
         if (status === 'DELIVERED') {

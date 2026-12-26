@@ -156,7 +156,11 @@ export const DeliveryDashboard: React.FC = () => {
         {/* Assigned Deliveries with Live Partner Info & Location Tracking */}
         <div className="space-y-4">
           <h2 className="font-display text-xl font-bold text-slate-900">{t('assignedDeliveries')}</h2>
-          {deliveries.map((d) => (
+          {deliveries.length === 0 ? (
+            <div className="card p-8 text-center text-sm text-slate-500">
+              No deliveries assigned yet. Orders marked Ready for Pickup will appear above for partner allocation.
+            </div>
+          ) : deliveries.map((d) => (
             <div key={d.id} className="card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -227,6 +231,22 @@ export const DeliveryDashboard: React.FC = () => {
               {d.issueReport && (
                 <div className="mt-3 rounded-xl bg-red-50 p-2.5 text-xs font-medium text-red-700">
                   {d.issueReport}
+                </div>
+              )}
+
+              {Array.isArray(d.trackingNotes) && d.trackingNotes.length > 0 && (
+                <div className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                  <p className="font-semibold text-slate-700">Tracking History</p>
+                  {d.trackingNotes.map((tn: any, idx: number) => (
+                    <div key={idx} className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong>{tStatus(tn.status)}:</strong> {tn.note}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {tn.timestamp ? new Date(tn.timestamp).toLocaleString('en-IN') : ''}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
 

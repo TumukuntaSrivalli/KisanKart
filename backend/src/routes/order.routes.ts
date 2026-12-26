@@ -78,7 +78,7 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
     let sql = `
       SELECT o.*, bp.businessName, fp.farmName,
              py.status AS paymentStatus, py.method AS paymentMethod, py.transactionId,
-             d.status AS deliveryStatus, d.partnerName
+             d.status AS deliveryStatus, d.partnerName, d.partnerPhone
       FROM Orders o
       JOIN BuyerProfiles bp ON bp.id = o.buyerId
       JOIN FarmerProfiles fp ON fp.id = o.farmerId
@@ -125,7 +125,7 @@ router.get('/', authenticate, async (req: AuthRequest, res, next) => {
         buyer: { id: o.buyerId, businessName: o.businessName },
         farmer: { id: o.farmerId, farmName: o.farmName },
         payment: o.paymentStatus ? { status: o.paymentStatus, method: o.paymentMethod, transactionId: o.transactionId } : null,
-        delivery: o.deliveryStatus ? { status: o.deliveryStatus, partnerName: o.partnerName } : null,
+        delivery: o.deliveryStatus ? { status: o.deliveryStatus, partnerName: o.partnerName, partnerPhone: o.partnerPhone } : null,
         items: itemMap.get(o.id) || [],
       })),
     });
@@ -186,6 +186,17 @@ router.post('/checkout', authenticate, authorize('BUYER'), async (req: AuthReque
           order: { orderNumber, status: 'ORDER_PLACED' },
         });
         created.push(ord);
+
+        const farmerProfile = demoFarmers.find((f) => f.id === prod.farmerId);
+        if (farmerProfile?.userId) {
+          await createNotification({
+            userId: farmerProfile.userId,
+            title: `New Order Received: ${orderNumber}`,
+            message: `${ord.buyer.businessName} placed an order for ${item.quantity} ${prod.unit} ${prod.name} (₹${subtotal.toLocaleString('en-IN')}).`,
+            type: 'ORDER',
+            link: '/farmer/orders',
+          });
+        }
       }
       for (let i = demoCart.length - 1; i >= 0; i--) {
         if (demoCart[i].userId === req.user!.userId) demoCart.splice(i, 1);
@@ -314,8 +325,34 @@ router.patch('/:id/status', authenticate, authorize('FARMER', 'DELIVERY_MANAGER'
     if (!isDbReady) {
       const ord = demoOrders.find((o) => o.id === req.params.id);
       if (!ord) throw new AppError('Order not found', 404);
+      if (req.user!.role === 'FARMER' && ord.farmerId !== req.user!.farmerProfileId) {
+        throw new AppError('Not authorized to update this order', 403);
+      }
       ord.status = status;
       ord.statusTimeline.push({ status, timestamp: new Date().toISOString(), note: note || `Updated by ${req.user!.role}` });
+
+      const buyerUser = demoUsers.find((u) => u.buyerProfile?.id === ord.buyerId);
+      if (buyerUser?.id) {
+        await createNotification({
+          userId: buyerUser.id,
+          title: `Order ${ord.orderNumber} Updated`,
+          message: `Status changed to ${String(status).replace(/_/g, ' ')} by ${ord.farmer?.farmName || 'Farmer'}.`,
+          type: 'ORDER',
+          link: '/buyer/orders',
+        });
+      }
+      if (status === 'READY_FOR_PICKUP') {
+        const deliveryUser = demoUsers.find((u) => u.role === 'DELIVERY_MANAGER');
+        if (deliveryUser?.id) {
+          await createNotification({
+            userId: deliveryUser.id,
+            title: `Ready for Pickup: ${ord.orderNumber}`,
+            message: `${ord.farmer?.farmName} marked ${ord.orderNumber} ready for delivery partner assignment.`,
+            type: 'DELIVERY',
+            link: '/delivery',
+          });
+        }
+      }
       return res.json({ message: 'Order status updated', status });
     }
     const rows = await query<RowDataPacket[]>(
