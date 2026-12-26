@@ -167,6 +167,11 @@ export const DeliveryDashboard: React.FC = () => {
                   <p className="font-display text-base font-bold text-slate-900">
                     {d.order?.orderNumber}
                   </p>
+                  {(d.order?.farmer?.farmName || d.order?.buyer?.businessName) && (
+                    <p className="mt-0.5 text-xs font-medium text-slate-600">
+                      {d.order?.farmer?.farmName || 'Farmer'} → {d.order?.buyer?.businessName || 'Buyer'}
+                    </p>
+                  )}
                   <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
                     <span className="inline-flex items-center gap-1 rounded-lg bg-forest-50 px-2.5 py-1 font-semibold text-forest-800">
                       <UserCheck className="h-3.5 w-3.5" />
@@ -271,6 +276,7 @@ export const DeliveryDashboard: React.FC = () => {
                       })
                     }
                     className="btn-primary py-1.5 text-xs"
+                    title="Marks parcel delivered and notifies both Farmer and Buyer"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" /> {t('confirmDeliveredPod')}
                   </button>

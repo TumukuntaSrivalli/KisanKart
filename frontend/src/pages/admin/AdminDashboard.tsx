@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Routes, Route } from '../../router/Router';
+import { Routes, Route, Link } from '../../router/Router';
 import {
   LayoutDashboard,
   Users,
@@ -77,15 +77,15 @@ export const AdminDashboard: React.FC = () => {
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  { label: t('totalGmv'), value: `₹${(stats.gmv || 0).toLocaleString('en-IN')}` },
-                  { label: t('farmersBuyers'), value: `${stats.totalFarmers || 0} / ${stats.totalBuyers || 0}` },
-                  { label: t('pendingVerifications'), value: stats.pendingVerifications || 0 },
-                  { label: t('openDisputes'), value: stats.openComplaints || 0 },
+                  { label: t('totalGmv'), value: `₹${(stats.gmv || 0).toLocaleString('en-IN')}`, to: '/admin/orders' },
+                  { label: t('farmersBuyers'), value: `${stats.totalFarmers || 0} / ${stats.totalBuyers || 0}`, to: '/admin/users' },
+                  { label: t('pendingVerifications'), value: stats.pendingVerifications || 0, to: '/admin/users' },
+                  { label: t('openDisputes'), value: stats.openComplaints || 0, to: '/admin/complaints' },
                 ].map((k) => (
-                  <div key={k.label} className="card p-5">
+                  <Link key={k.label} to={k.to} className="card p-5 transition hover:border-forest-400 hover:shadow-sm">
                     <p className="text-xs font-medium text-slate-500">{k.label}</p>
                     <p className="mt-1 font-display text-2xl font-extrabold text-forest-700">{k.value}</p>
-                  </div>
+                  </Link>
                 ))}
               </div>
 
@@ -248,7 +248,7 @@ export const AdminDashboard: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3 pr-4 text-xs">
-                          {u.farmerProfile ? tStatus(u.farmerProfile.verificationStatus) : 'N/A'}
+                          {u.farmerProfile ? tStatus(u.farmerProfile.verificationStatus) : '—'}
                         </td>
                         <td className="py-3 flex flex-wrap gap-2">
                           {u.farmerProfile && u.farmerProfile.verificationStatus !== 'VERIFIED' && (

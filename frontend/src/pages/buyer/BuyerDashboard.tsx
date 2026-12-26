@@ -224,6 +224,21 @@ export const BuyerDashboard: React.FC = () => {
                 ))}
               </div>
 
+              <div className="card p-5">
+                <p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Quick Actions</p>
+                <div className="flex flex-wrap gap-2.5">
+                  <Link to="/marketplace" className="btn-primary py-2 px-4 text-xs">
+                    Browse Fresh Produce
+                  </Link>
+                  <Link to="/buyer/cart" className="btn-secondary py-2 px-4 text-xs">
+                    <ShoppingCart className="h-4 w-4" /> Open Cart
+                  </Link>
+                  <Link to="/buyer/orders" className="btn-secondary py-2 px-4 text-xs">
+                    <PackageCheck className="h-4 w-4" /> Track Orders
+                  </Link>
+                </div>
+              </div>
+
               <div className="card p-6">
                 <h2 className="font-display text-lg font-bold text-slate-900">{t('spendingSummary')}</h2>
                 <div className="mt-4 h-64">
@@ -420,7 +435,7 @@ export const BuyerDashboard: React.FC = () => {
                     {TELANGANA_DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
                   <input type="date" value={newReq.requiredByDate} onChange={(e) => setNewReq({ ...newReq, requiredByDate: e.target.value })} className="input" />
-                  <textarea rows={2} placeholder="..." value={newReq.notes} onChange={(e) => setNewReq({ ...newReq, notes: e.target.value })} className="input sm:col-span-2" />
+                  <textarea rows={2} placeholder="Extra details (e.g. packaging, delivery timing, quality preference)" value={newReq.notes} onChange={(e) => setNewReq({ ...newReq, notes: e.target.value })} className="input sm:col-span-2" />
                   <button type="submit" className="btn-primary sm:col-span-2">{t('publishRequirementBtn')}</button>
                 </form>
               </div>
@@ -665,7 +680,7 @@ export const BuyerDashboard: React.FC = () => {
                     <h3 className="font-display text-lg font-bold text-slate-900">{reviewTarget.name}</h3>
                     <form onSubmit={handleSubmitReview} className="mt-4 space-y-4">
                       <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">1–5</label>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Your Rating (1 to 5 stars)</label>
                         <select
                           value={reviewRating}
                           onChange={(e) => setReviewRating(Number(e.target.value))}
@@ -679,8 +694,10 @@ export const BuyerDashboard: React.FC = () => {
                         </select>
                       </div>
                       <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">Your Feedback</label>
                         <textarea
                           rows={3}
+                          placeholder="Share feedback on freshness, packing, and delivery..."
                           value={reviewComment}
                           onChange={(e) => setReviewComment(e.target.value)}
                           className="input"

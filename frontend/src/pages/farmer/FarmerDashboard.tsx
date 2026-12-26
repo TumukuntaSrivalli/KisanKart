@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Routes, Route } from '../../router/Router';
+import { Routes, Route, Link } from '../../router/Router';
 import {
   LayoutDashboard,
   Package,
@@ -294,6 +294,21 @@ export const FarmerDashboard: React.FC = () => {
                 ))}
               </div>
 
+              <div className="card p-5">
+                <p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-500">Quick Actions</p>
+                <div className="flex flex-wrap gap-2.5">
+                  <Link to="/farmer/add-product" className="btn-primary py-2 px-4 text-xs">
+                    <PlusCircle className="h-4 w-4" /> + Add New Crop / Product
+                  </Link>
+                  <Link to="/farmer/orders" className="btn-secondary py-2 px-4 text-xs">
+                    <ShoppingBag className="h-4 w-4" /> Check Orders & Delivery
+                  </Link>
+                  <Link to="/farmer/negotiations" className="btn-secondary py-2 px-4 text-xs">
+                    <Handshake className="h-4 w-4" /> Check Buyer Offers
+                  </Link>
+                </div>
+              </div>
+
               <div className="card p-6">
                 <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900">
                   <TrendingUp className="h-5 w-5 text-forest-600" /> {t('revenueTrend')}
@@ -485,7 +500,15 @@ export const FarmerDashboard: React.FC = () => {
                   </div>
                 </div>
                 <div className="sm:col-span-2">
-                  <textarea required rows={3} value={newProd.description} onChange={(e) => setNewProd({ ...newProd, description: e.target.value })} className="input" />
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">Short Details about your crop</label>
+                  <textarea
+                    required
+                    rows={3}
+                    placeholder="Example: Fresh red tomatoes picked this morning, packed in 25 kg clean crates."
+                    value={newProd.description}
+                    onChange={(e) => setNewProd({ ...newProd, description: e.target.value })}
+                    className="input"
+                  />
                 </div>
                 <div className="sm:col-span-2 flex items-center justify-between">
                   <label className="flex items-center gap-2 text-sm font-medium">
@@ -665,6 +688,79 @@ export const FarmerDashboard: React.FC = () => {
                       )}
                     </div>
                   )}
+
+                  {/* Simple Visual Delivery Progress & Confirmation Box for Farmers */}
+                  {(() => {
+                    const steps = [
+                      { key: 'ORDER_PLACED', label: 'Ordered' },
+                      { key: 'FARMER_ACCEPTED', label: 'Accepted' },
+                      { key: 'PREPARING_PRODUCTS', label: 'Packing' },
+                      { key: 'READY_FOR_PICKUP', label: 'Ready' },
+                      { key: 'PICKED_UP', label: 'Picked Up' },
+                      { key: 'OUT_FOR_DELIVERY', label: 'On Way' },
+                      { key: 'DELIVERED', label: 'Delivered' },
+                    ];
+                    const currentIdx = o.status === 'PAYMENT_COMPLETED'
+                      ? steps.length - 1
+                      : Math.max(0, steps.findIndex((s) => s.key === o.status));
+                    const receiptEntry = o.statusTimeline?.find((st) => st.status === 'ORDER_RECEIVED');
+                    const isDone = o.receivedConfirmed || o.status === 'PAYMENT_COMPLETED';
+                    const isDeliveredWaiting = o.status === 'DELIVERED' && !o.receivedConfirmed;
+
+                    return (
+                      <div className="mt-3 space-y-2.5">
+                        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+                          {steps.map((st, idx) => (
+                            <div
+                              key={st.key}
+                              className={`rounded-lg px-1.5 py-1 text-center text-[10px] font-bold ${
+                                idx <= currentIdx
+                                  ? 'bg-forest-600 text-white'
+                                  : 'bg-slate-100 text-slate-400'
+                              }`}
+                            >
+                              {idx < currentIdx || isDone ? '✓ ' : ''}
+                              {st.label}
+                            </div>
+                          ))}
+                        </div>
+
+                        {isDone ? (
+                          <div className="rounded-xl border border-forest-200 bg-forest-50 px-3.5 py-2.5 text-xs text-forest-900">
+                            <p className="flex items-center gap-1.5 font-bold">
+                              <CheckCircle2 className="h-4 w-4 text-forest-600" />
+                              Delivered Properly — Confirmed by {o.buyer?.businessName || 'Buyer'}
+                            </p>
+                            {receiptEntry?.note && (
+                              <p className="mt-1 text-forest-800">{receiptEntry.note}</p>
+                            )}
+                          </div>
+                        ) : isDeliveredWaiting ? (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+                            Parcel delivered by driver. Waiting for buyer to tap <strong>Confirm Order Received</strong>.
+                          </div>
+                        ) : o.status === 'ORDER_PLACED' ? (
+                          <p className="text-xs font-medium text-forest-700">
+                            Next step: Tap <strong>Accept Order</strong> below so the buyer knows you will supply it.
+                          </p>
+                        ) : o.status === 'FARMER_ACCEPTED' ? (
+                          <p className="text-xs font-medium text-forest-700">
+                            Next step: Start packing your crop and tap <strong>Mark Preparing</strong>.
+                          </p>
+                        ) : o.status === 'PREPARING_PRODUCTS' ? (
+                          <p className="text-xs font-medium text-forest-700">
+                            Next step: When packed and ready at your farm gate, tap <strong>Ready for Pickup</strong> to alert the delivery truck.
+                          </p>
+                        ) : o.status === 'READY_FOR_PICKUP' ? (
+                          <p className="text-xs font-medium text-amber-800">
+                            {o.delivery?.partnerName
+                              ? `Pickup truck assigned: ${o.delivery.partnerName}. Keep produce ready at the gate.`
+                              : 'Waiting for Delivery Manager to assign a pickup truck.'}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {o.status === 'ORDER_PLACED' && (
                       <button onClick={() => updateOrderStatus(o.id, 'FARMER_ACCEPTED')} className="btn-primary py-1.5 text-xs">
