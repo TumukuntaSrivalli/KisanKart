@@ -16,6 +16,8 @@ services:
       - key: JWT_SECRET
         generateValue: true
       # Set your deployed frontend URL after the static site is created (or use * for testing)
+      - key: CLIENT_URL
+        value: "*"
       - key: CORS_ORIGIN
         value: "*"
       # Optional: Add your hosted MySQL 8.0 credentials (e.g. Aiven / Railway / PlanetScale).

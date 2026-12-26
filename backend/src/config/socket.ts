@@ -5,9 +5,17 @@ import { verifyToken } from '../utils/jwt';
 let io: SocketIOServer | null = null;
 
 export function initSocket(httpServer: HttpServer): SocketIOServer {
+  const rawOrigin = process.env.CLIENT_URL || process.env.CORS_ORIGIN || 'http://localhost:5173';
+  const corsOrigin =
+    rawOrigin === '*'
+      ? true
+      : rawOrigin.includes(',')
+        ? rawOrigin.split(',').map((s) => s.trim())
+        : rawOrigin;
+
   io = new SocketIOServer(httpServer, {
     cors: {
-      origin: process.env.CLIENT_URL || 'http://localhost:5173',
+      origin: corsOrigin,
       methods: ['GET', 'POST'],
       credentials: true,
     },

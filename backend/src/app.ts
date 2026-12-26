@@ -17,9 +17,17 @@ import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
 
+const rawOrigin = process.env.CLIENT_URL || process.env.CORS_ORIGIN || 'http://localhost:5173';
+const corsOrigin =
+  rawOrigin === '*'
+    ? true
+    : rawOrigin.includes(',')
+      ? rawOrigin.split(',').map((s) => s.trim())
+      : rawOrigin;
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: corsOrigin,
     credentials: true,
   })
 );
