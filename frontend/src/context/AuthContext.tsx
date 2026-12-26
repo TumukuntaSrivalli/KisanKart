@@ -10,12 +10,14 @@ interface AuthContextValue {
   notifications: Notification[];
   unreadCount: number;
   wishlistIds: string[];
+  cartCount: number;
   login: (email: string, password: string) => Promise<User>;
   register: (payload: Record<string, unknown>) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   toggleWishlist: (productId: string) => Promise<boolean | null>;
+  refreshCartCount: (role?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -27,6 +29,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [cartCount, setCartCount] = useState<number>(0);
+
+  const refreshCartCount = async (roleOverride?: string) => {
+    const activeRole = roleOverride ?? user?.role;
+    if (activeRole !== 'BUYER') {
+      setCartCount(0);
+      return;
+    }
+    try {
+      const { data } = await api.get('/marketplace/cart');
+      setCartCount((data.items || []).length);
+    } catch {
+      // ignore if unavailable
+    }
+  };
 
   const fetchWishlist = async (role?: string) => {
     if (role !== 'BUYER') {
@@ -61,7 +78,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { data } = await api.get('/auth/me');
       setUser(data.user);
-      await Promise.all([fetchNotifications(), fetchWishlist(data.user?.role)]);
+      await Promise.all([
+        fetchNotifications(),
+        fetchWishlist(data.user?.role),
+        refreshCartCount(data.user?.role),
+      ]);
     } catch {
       localStorage.removeItem('kisankart_token');
       setToken(null);
@@ -98,7 +119,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('kisankart_token', data.token);
     setToken(data.token);
     setUser(data.user);
-    await Promise.all([fetchNotifications(), fetchWishlist(data.user?.role)]);
+    await Promise.all([
+      fetchNotifications(),
+      fetchWishlist(data.user?.role),
+      refreshCartCount(data.user?.role),
+    ]);
     return data.user;
   };
 
@@ -117,6 +142,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setNotifications([]);
     setUnreadCount(0);
     setWishlistIds([]);
+    setCartCount(0);
   };
 
   const toggleWishlist = async (productId: string): Promise<boolean | null> => {
@@ -148,12 +174,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notifications,
         unreadCount,
         wishlistIds,
+        cartCount,
         login,
         register,
         logout,
         refreshUser,
         markAllNotificationsRead,
         toggleWishlist,
+        refreshCartCount,
       }}
     >
       {children}

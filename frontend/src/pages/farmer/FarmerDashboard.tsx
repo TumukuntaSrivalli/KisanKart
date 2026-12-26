@@ -319,6 +319,12 @@ export const FarmerDashboard: React.FC = () => {
           element={
             <div className="card p-4 sm:p-6">
               <h2 className="font-display text-xl font-bold text-slate-900">{t('myListingsTitle')}</h2>
+              {products.length === 0 ? (
+                <div className="py-10 text-center text-sm text-slate-500">
+                  No products listed yet. Use <strong>Add Product</strong> in the sidebar to publish your first harvest.
+                </div>
+              ) : (
+              <>
               <div className="mt-4 space-y-3 md:hidden">
                 {products.map((p) => (
                   <div key={p.id} className="rounded-xl border border-slate-200 p-3.5">
@@ -369,6 +375,8 @@ export const FarmerDashboard: React.FC = () => {
                   </tbody>
                 </table>
               </div>
+              </>
+              )}
             </div>
           }
         />
@@ -556,7 +564,12 @@ export const FarmerDashboard: React.FC = () => {
           element={
             <div className="space-y-4">
               <h2 className="font-display text-xl font-bold text-slate-900">{t('openRequirementsTitle')}</h2>
-              {requirements.map((req) => (
+              {requirements.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-slate-500">
+                  No open buyer requirements right now. Check back soon for new bulk orders.
+                </div>
+              ) : (
+              requirements.map((req) => (
                 <div key={req.id} className="card p-5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -587,7 +600,8 @@ export const FarmerDashboard: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              ))}
+              ))
+              )}
             </div>
           }
         />
@@ -602,7 +616,12 @@ export const FarmerDashboard: React.FC = () => {
                   <Download className="h-4 w-4" /> {t('exportCsv')}
                 </button>
               </div>
-              {orders.map((o) => (
+              {orders.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-slate-500">
+                  No orders yet. Orders from buyers will appear here automatically.
+                </div>
+              ) : (
+              orders.map((o) => (
                 <div key={o.id} className="card p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -622,6 +641,15 @@ export const FarmerDashboard: React.FC = () => {
                       </span>
                     </div>
                   </div>
+                  {o.items && o.items.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {o.items.map((it) => (
+                        <span key={it.id} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+                          {it.productName} × {it.quantity} {it.unit}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {o.delivery && (
                     <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-cream-50 px-3.5 py-2 text-xs text-slate-700">
                       <span className="inline-flex items-center gap-1 font-semibold text-forest-800">
@@ -655,7 +683,8 @@ export const FarmerDashboard: React.FC = () => {
                     )}
                   </div>
                 </div>
-              ))}
+              ))
+              )}
             </div>
           }
         />

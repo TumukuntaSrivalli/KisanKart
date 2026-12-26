@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage, Language } from '../context/LanguageContext';
 
 export const Navbar: React.FC = () => {
-  const { user, logout, unreadCount, notifications, markAllNotificationsRead } = useAuth();
+  const { user, logout, unreadCount, cartCount, notifications, markAllNotificationsRead } = useAuth();
   const { lang, setLang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -71,6 +71,11 @@ export const Navbar: React.FC = () => {
                   title={t('shoppingCart')}
                 >
                   <ShoppingCart className="h-5 w-5" />
+                  {cartCount > 0 && (
+                    <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-harvest-500 px-1 text-[10px] font-bold text-slate-950">
+                      {cartCount}
+                    </span>
+                  )}
                 </Link>
               )}
 

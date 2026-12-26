@@ -56,7 +56,7 @@ export const AdminDashboard: React.FC = () => {
   };
 
   return (
-    <DashboardLayout title={t('adminDashTitle')} subtitle={user?.fullName} items={sidebarItems}>
+    <DashboardLayout title={t('adminDashTitle')} subtitle={user?.fullName} items={sidebarItems} showBackButton={false}>
       {toast && (
         <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
           {toast}
@@ -124,9 +124,13 @@ export const AdminDashboard: React.FC = () => {
                       {u.farmerProfile && u.farmerProfile.verificationStatus !== 'VERIFIED' && (
                         <button
                           onClick={async () => {
-                            await api.patch(`/admin/farmers/${u.farmerProfile.id}/verification`, { verificationStatus: 'VERIFIED' });
-                            notifyToast(`Verified ${u.farmerProfile.farmName}!`);
-                            loadAll();
+                            try {
+                              await api.patch(`/admin/farmers/${u.farmerProfile.id}/verification`, { verificationStatus: 'VERIFIED' });
+                              notifyToast(`Verified ${u.farmerProfile.farmName}!`);
+                              loadAll();
+                            } catch (err: any) {
+                              notifyToast(err.response?.data?.error || 'Could not verify farm.');
+                            }
                           }}
                           className="btn-primary py-1.5 px-3 text-xs"
                         >
@@ -136,10 +140,14 @@ export const AdminDashboard: React.FC = () => {
                       {u.role !== 'ADMIN' && (
                         <button
                           onClick={async () => {
-                            const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-                            await api.patch(`/admin/users/${u.id}/status`, { status: next });
-                            notifyToast(`User ${next.toLowerCase()}`);
-                            loadAll();
+                            try {
+                              const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+                              await api.patch(`/admin/users/${u.id}/status`, { status: next });
+                              notifyToast(`User ${next.toLowerCase()}`);
+                              loadAll();
+                            } catch (err: any) {
+                              notifyToast(err.response?.data?.error || 'Could not update user status.');
+                            }
                           }}
                           className="btn-secondary py-1.5 px-3 text-xs"
                         >
@@ -181,9 +189,13 @@ export const AdminDashboard: React.FC = () => {
                           {u.farmerProfile && u.farmerProfile.verificationStatus !== 'VERIFIED' && (
                             <button
                               onClick={async () => {
-                                await api.patch(`/admin/farmers/${u.farmerProfile.id}/verification`, { verificationStatus: 'VERIFIED' });
-                                notifyToast(`Verified ${u.farmerProfile.farmName}!`);
-                                loadAll();
+                                try {
+                                  await api.patch(`/admin/farmers/${u.farmerProfile.id}/verification`, { verificationStatus: 'VERIFIED' });
+                                  notifyToast(`Verified ${u.farmerProfile.farmName}!`);
+                                  loadAll();
+                                } catch (err: any) {
+                                  notifyToast(err.response?.data?.error || 'Could not verify farm.');
+                                }
                               }}
                               className="btn-primary py-1 px-2.5 text-xs"
                             >
@@ -193,10 +205,14 @@ export const AdminDashboard: React.FC = () => {
                           {u.role !== 'ADMIN' && (
                             <button
                               onClick={async () => {
-                                const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-                                await api.patch(`/admin/users/${u.id}/status`, { status: next });
-                                notifyToast(`User ${next.toLowerCase()}`);
-                                loadAll();
+                                try {
+                                  const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+                                  await api.patch(`/admin/users/${u.id}/status`, { status: next });
+                                  notifyToast(`User ${next.toLowerCase()}`);
+                                  loadAll();
+                                } catch (err: any) {
+                                  notifyToast(err.response?.data?.error || 'Could not update user status.');
+                                }
                               }}
                               className="btn-secondary py-1 px-2.5 text-xs"
                             >
@@ -221,14 +237,18 @@ export const AdminDashboard: React.FC = () => {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  await api.post('/categories', {
-                    name: catName,
-                    slug: catName.toLowerCase().replace(/\s+/g, '-'),
-                    seasonMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-                  });
-                  setCatName('');
-                  notifyToast('Category added!');
-                  loadAll();
+                  try {
+                    await api.post('/categories', {
+                      name: catName,
+                      slug: catName.toLowerCase().replace(/\s+/g, '-'),
+                      seasonMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+                    });
+                    setCatName('');
+                    notifyToast('Category added!');
+                    loadAll();
+                  } catch (err: any) {
+                    notifyToast(err.response?.data?.error || 'Could not add category.');
+                  }
                 }}
                 className="mt-4 flex gap-2"
               >
@@ -273,12 +293,16 @@ export const AdminDashboard: React.FC = () => {
                     {c.status !== 'RESOLVED' && (
                       <button
                         onClick={async () => {
-                          await api.patch(`/engagement/complaints/${c.id}`, {
-                            status: 'RESOLVED',
-                            resolution: 'Resolved by AgriConnect Dispute Desk',
-                          });
-                          notifyToast('Dispute resolved!');
-                          loadAll();
+                          try {
+                            await api.patch(`/engagement/complaints/${c.id}`, {
+                              status: 'RESOLVED',
+                              resolution: 'Resolved by AgriConnect Dispute Desk',
+                            });
+                            notifyToast('Dispute resolved!');
+                            loadAll();
+                          } catch (err: any) {
+                            notifyToast(err.response?.data?.error || 'Could not resolve dispute.');
+                          }
                         }}
                         className="btn-primary mt-3 py-1.5 text-xs"
                       >

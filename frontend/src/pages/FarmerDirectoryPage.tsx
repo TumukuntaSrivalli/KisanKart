@@ -68,6 +68,24 @@ export const FarmerDirectoryPage: React.FC = () => {
           <button onClick={loadFarmers} className="btn-primary">{t('filterBtn')}</button>
         </div>
 
+        {farmers.length === 0 ? (
+          <div className="card mt-8 p-12 text-center">
+            <Search className="mx-auto h-10 w-10 text-slate-300" />
+            <h3 className="mt-3 font-display text-lg font-bold text-slate-900">No farmers found</h3>
+            <p className="mt-1 text-sm text-slate-500">Try clearing your search or choosing another Telangana district.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setDistrict('ALL');
+                setVerifiedOnly(false);
+                setSearch('');
+              }}
+              className="btn-secondary mt-4 py-2 px-4 text-xs"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
         <div className="mt-8 grid gap-6 md:grid-cols-3">
           {farmers.map((f) => (
             <Link key={f.id} to={`/farmers/${f.id}`} className="card p-6 transition hover:shadow-md">
@@ -105,6 +123,7 @@ export const FarmerDirectoryPage: React.FC = () => {
             </Link>
           ))}
         </div>
+        )}
       </div>
       <Footer />
     </div>

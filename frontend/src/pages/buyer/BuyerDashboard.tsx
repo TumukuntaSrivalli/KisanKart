@@ -19,6 +19,8 @@ import {
   MapPin,
   Navigation,
   Truck,
+  Minus,
+  Plus,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -28,7 +30,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const BuyerDashboard: React.FC = () => {
-  const { user, toggleWishlist } = useAuth();
+  const { user, toggleWishlist, refreshCartCount } = useAuth();
   const { t, tStatus } = useLanguage();
   const [stats, setStats] = useState<any>({});
   const [spendingChart, setSpendingChart] = useState<any[]>([]);
@@ -92,6 +94,7 @@ export const BuyerDashboard: React.FC = () => {
     setOrders(ordRes.data.orders || []);
     setRequirements(reqRes.data.requirements || []);
     setInvoices(invRes.data.invoices || []);
+    await refreshCartCount('BUYER');
   };
 
   useEffect(() => {
@@ -106,10 +109,24 @@ export const BuyerDashboard: React.FC = () => {
   const handleCheckout = async () => {
     try {
       await api.post('/orders/checkout', { paymentMethod });
+      await refreshCartCount('BUYER');
       notifyToast('Multi-farmer order placed successfully!');
       loadAll();
     } catch (err: any) {
       notifyToast(err.response?.data?.error || 'Checkout failed.');
+    }
+  };
+
+  const handleUpdateCartQty = async (productId: string, nextQty: number, minQty = 1) => {
+    if (nextQty < minQty) {
+      notifyToast(`Minimum order quantity is ${minQty}. Use the trash icon to remove.`);
+      return;
+    }
+    try {
+      await api.post('/marketplace/cart', { productId, quantity: nextQty });
+      await loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Could not update quantity.');
     }
   };
 
@@ -264,15 +281,41 @@ export const BuyerDashboard: React.FC = () => {
                               </p>
                             </div>
                           </div>
-                          <div className="flex items-center gap-3">
-                            <span className="text-sm font-semibold">
-                              {item.quantity} {item.product.unit} = ₹{(item.quantity * item.product.pricePerUnit).toLocaleString('en-IN')}
+                          <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center rounded-lg border border-slate-200 bg-white">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateCartQty(item.productId, item.quantity - (item.product.minOrderQty || 1), item.product.minOrderQty || 1)}
+                                className="flex h-8 w-8 items-center justify-center text-slate-600 hover:bg-slate-50"
+                                aria-label="Decrease quantity"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="min-w-[64px] px-2 text-center text-xs font-bold text-slate-800">
+                                {item.quantity} {item.product.unit}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateCartQty(item.productId, item.quantity + (item.product.minOrderQty || 1), item.product.minOrderQty || 1)}
+                                className="flex h-8 w-8 items-center justify-center text-slate-600 hover:bg-slate-50"
+                                aria-label="Increase quantity"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            <span className="min-w-[84px] text-right text-sm font-bold text-forest-700">
+                              ₹{(item.quantity * item.product.pricePerUnit).toLocaleString('en-IN')}
                             </span>
                             <button
                               onClick={async () => {
-                                await api.delete(`/marketplace/cart/${item.productId}`);
-                                loadAll();
+                                try {
+                                  await api.delete(`/marketplace/cart/${item.productId}`);
+                                  loadAll();
+                                } catch (err: any) {
+                                  notifyToast(err.response?.data?.error || 'Could not remove item.');
+                                }
                               }}
+                              aria-label="Remove item"
                               className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -383,7 +426,12 @@ export const BuyerDashboard: React.FC = () => {
               </div>
 
               <div className="space-y-3">
-                {requirements.map((r) => (
+                {requirements.length === 0 ? (
+                  <div className="card p-8 text-center text-sm text-slate-500">
+                    No bulk requirements posted yet. Use the form above to invite quotes from verified farmers.
+                  </div>
+                ) : (
+                requirements.map((r) => (
                   <div key={r.id} className="card p-5">
                     <div className="flex justify-between">
                       <h3 className="font-display font-bold text-slate-900">{r.title}</h3>
@@ -393,7 +441,8 @@ export const BuyerDashboard: React.FC = () => {
                       {r.quantityNeeded} {r.unit} • {r.deliveryDistrict} • {r.offers?.length || 0} Quotes
                     </p>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           }
@@ -404,7 +453,12 @@ export const BuyerDashboard: React.FC = () => {
           element={
             <div className="space-y-4">
               <h2 className="font-display text-xl font-bold text-slate-900">{t('myNegotiationsTitle')}</h2>
-              {offers.map((offer) => (
+              {offers.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-slate-500">
+                  No price offers yet. Open any product in the <Link to="/marketplace" className="font-semibold text-forest-600 underline">Marketplace</Link> to start negotiating directly.
+                </div>
+              ) : (
+              offers.map((offer) => (
                 <div key={offer.id} className="card p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -455,7 +509,8 @@ export const BuyerDashboard: React.FC = () => {
                     </button>
                   )}
                 </div>
-              ))}
+              ))
+              )}
             </div>
           }
         />
@@ -465,7 +520,12 @@ export const BuyerDashboard: React.FC = () => {
           element={
             <div className="space-y-4">
               <h2 className="font-display text-xl font-bold text-slate-900">{t('myOrdersTitle')}</h2>
-              {orders.map((o) => (
+              {orders.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-slate-500">
+                  No orders placed yet. Browse the <Link to="/marketplace" className="font-semibold text-forest-600 underline">Marketplace</Link> to place your first bulk order.
+                </div>
+              ) : (
+              orders.map((o) => (
                 <div key={o.id} className="card p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -497,6 +557,16 @@ export const BuyerDashboard: React.FC = () => {
                       </button>
                     </div>
                   </div>
+
+                  {o.items && o.items.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {o.items.map((it) => (
+                        <span key={it.id} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">
+                          {it.productName} × {it.quantity} {it.unit}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="mt-4 flex flex-wrap gap-2">
                     {o.statusTimeline?.map((step, i) => (
@@ -587,7 +657,8 @@ export const BuyerDashboard: React.FC = () => {
                     )}
                   </div>
                 </div>
-              ))}
+              ))
+              )}
               {reviewTarget && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
                   <div className="card w-full max-w-md p-6">
@@ -784,7 +855,12 @@ export const BuyerDashboard: React.FC = () => {
           element={
             <div className="space-y-4">
               <h2 className="font-display text-xl font-bold text-slate-900">{t('invoicesTitle')}</h2>
-              {invoices.map((inv) => (
+              {invoices.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-slate-500">
+                  No invoices generated yet. Invoices appear here automatically once you place an order.
+                </div>
+              ) : (
+              invoices.map((inv) => (
                 <div key={inv.id} className="card flex flex-wrap items-center justify-between gap-4 p-5">
                   <div>
                     <p className="font-display text-base font-bold text-slate-900">{inv.invoiceNumber}</p>
@@ -799,7 +875,8 @@ export const BuyerDashboard: React.FC = () => {
                     <Printer className="h-4 w-4" /> {t('printInvoice')}
                   </button>
                 </div>
-              ))}
+              ))
+              )}
             </div>
           }
         />

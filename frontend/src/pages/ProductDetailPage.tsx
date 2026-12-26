@@ -22,7 +22,7 @@ import { useLanguage } from '../context/LanguageContext';
 
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams();
-  const { user, wishlistIds, toggleWishlist } = useAuth();
+  const { user, wishlistIds, toggleWishlist, refreshCartCount } = useAuth();
   const { t, tCategory } = useLanguage();
   const navigate = useNavigate();
   const isWished = id ? wishlistIds.includes(id) : false;
@@ -64,6 +64,7 @@ export const ProductDetailPage: React.FC = () => {
     if (user.role !== 'BUYER') return setFeedback('Please log in as a Buyer to add items to cart.');
     try {
       await api.post('/marketplace/cart', { productId: product!.id, quantity: qty });
+      await refreshCartCount();
       setFeedback('Added to your shopping cart!');
     } catch (err: any) {
       setFeedback(err.response?.data?.error || 'Could not add item to cart.');
