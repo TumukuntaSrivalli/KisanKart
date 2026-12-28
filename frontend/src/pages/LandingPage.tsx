@@ -60,7 +60,8 @@ export const LandingPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [farmers, setFarmers] = useState<FarmerProfile[]>([]);
-  const [stats, setStats] = useState({ farmers: 45, buyers: 120, products: 180, orders: 640 });
+  const [stats, setStats] = useState({ farmers: 0, buyers: 0, products: 0, orders: 0 });
+  const [isSampleData, setIsSampleData] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [selectedDistrict, setSelectedDistrict] = useState('ALL');
   const [calcCropIdx, setCalcCropIdx] = useState(0);
@@ -76,6 +77,7 @@ export const LandingPage: React.FC = () => {
     api.get('/farmers?verified=true').then((r) => setFarmers((r.data.farmers || []).slice(0, 3))).catch(() => {});
     api.get('/admin/public-stats').then((r) => {
       if (r.data.stats) setStats(r.data.stats);
+      setIsSampleData(Boolean(r.data.isSampleData));
     }).catch(() => {});
   }, []);
 
@@ -675,6 +677,11 @@ export const LandingPage: React.FC = () => {
 
       {/* 9. Platform Statistics (Intersection Observer count-up) */}
       <section ref={statsRef} className="bg-forest-700 py-14 text-white">
+        {isSampleData && (
+          <p className="mb-4 text-center text-xs font-semibold uppercase tracking-wider text-harvest-300">
+            Sample data shown (demo mode)
+          </p>
+        )}
         <div className="mx-auto grid max-w-7xl gap-8 px-4 text-center sm:grid-cols-2 lg:grid-cols-4 sm:px-6 lg:px-8">
           {[
             { label: t('statFarmers'), value: stats.farmers },

@@ -6,16 +6,14 @@ let io: SocketIOServer | null = null;
 
 export function initSocket(httpServer: HttpServer): SocketIOServer {
   const rawOrigin = process.env.CLIENT_URL || process.env.CORS_ORIGIN || 'http://localhost:5173';
-  const corsOrigin =
-    rawOrigin === '*'
-      ? true
-      : rawOrigin.includes(',')
-        ? rawOrigin.split(',').map((s) => s.trim())
-        : rawOrigin;
+  const allowedOrigins = rawOrigin
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s && s !== '*');
 
   io = new SocketIOServer(httpServer, {
     cors: {
-      origin: corsOrigin,
+      origin: allowedOrigins.length > 0 ? allowedOrigins : ['http://localhost:5173'],
       methods: ['GET', 'POST'],
       credentials: true,
     },

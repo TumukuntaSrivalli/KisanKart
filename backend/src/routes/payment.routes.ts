@@ -50,11 +50,17 @@ router.post('/:orderId/pay', authenticate, authorize('BUYER', 'ADMIN'), async (r
       return res.json({ message: 'Payment completed' });
     }
     const rows = await query<RowDataPacket[]>(
-      `SELECT py.*, o.status AS orderStatus, o.statusTimeline FROM Payments py JOIN Orders o ON o.id = py.orderId WHERE py.orderId = ? LIMIT 1`,
+      `SELECT py.*, o.buyerId, o.status AS orderStatus, o.statusTimeline
+       FROM Payments py
+       JOIN Orders o ON o.id = py.orderId
+       WHERE py.orderId = ? LIMIT 1`,
       [req.params.orderId]
     );
     const payment = rows[0];
     if (!payment) throw new AppError('Payment record not found', 404);
+    if (req.user!.role === 'BUYER' && payment.buyerId !== req.user!.buyerProfileId) {
+      throw new AppError('Not authorized to pay for this order', 403);
+    }
 
     if (simulateFail) {
       await execute(`UPDATE Payments SET status = 'FAILED', method = ? WHERE id = ?`, [method, payment.id]);

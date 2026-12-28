@@ -57,15 +57,14 @@ Runs at `http://localhost:5173`.
 
 ---
 
-## Demo Accounts (Login Page)
+## Demo Accounts (Sample Data Only)
 
 | Role | Email | Password |
 |---|---|---|
 | **Farmer** | `ramesh.farmer@kisankart.in` | `Password@123` |
 | **Buyer** | `buyer@freshmart.in` | `Password@123` |
-| **Delivery** | `delivery@kisankart.in` | `Password@123` |
 
-*(Admin demo login is not exposed publicly; sign in via the normal email & password form.)*
+*(No public Admin or Delivery demo buttons are exposed; those roles sign in via the regular email & password form. Always use a strong unique `JWT_SECRET`, an exact `CLIENT_URL` origin, and a permanent hosted MySQL database in production.)*
 
 ---
 

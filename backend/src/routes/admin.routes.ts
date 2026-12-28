@@ -9,12 +9,14 @@ const router = Router();
 router.get('/public-stats', async (_req, res, next) => {
   try {
     if (!isDbReady) {
+      const buyerCount = demoUsers.filter((u) => u.role === 'BUYER').length;
       return res.json({
+        isSampleData: true,
         stats: {
           farmers: demoFarmers.length,
-          buyers: 28,
+          buyers: buyerCount,
           products: demoProducts.length,
-          orders: 142,
+          orders: demoOrders.length,
         },
       });
     }
@@ -41,21 +43,25 @@ router.get('/dashboard', authenticate, authorize('ADMIN'), async (_req, res, nex
   try {
     if (!isDbReady) {
       const gmv = demoOrders.reduce((acc, o) => acc + Number(o.totalAmount), 0);
+      const buyerCount = demoUsers.filter((u) => u.role === 'BUYER').length;
+      const districtMap = new Map<string, number>();
+      for (const o of demoOrders) {
+        if (o.status === 'CANCELLED') continue;
+        districtMap.set(o.deliveryDistrict, (districtMap.get(o.deliveryDistrict) || 0) + Number(o.totalAmount));
+      }
+      const districtChart = Array.from(districtMap.entries()).map(([district, value]) => ({ district, value }));
       return res.json({
+        isSampleData: true,
         stats: {
           totalFarmers: demoFarmers.length,
-          totalBuyers: 28,
+          totalBuyers: buyerCount,
           totalProducts: demoProducts.length,
           totalOrders: demoOrders.length,
           pendingVerifications: demoFarmers.filter((f) => f.verificationStatus === 'PENDING').length,
           openComplaints: demoComplaints.filter((c) => ['OPEN', 'IN_REVIEW'].includes(c.status)).length,
           gmv,
         },
-        districtChart: [
-          { district: 'Hyderabad', value: gmv },
-          { district: 'Rangareddy', value: 13200 },
-          { district: 'Sangareddy', value: 17300 },
-        ],
+        districtChart,
         recentOrders: demoOrders.slice(0, 8),
       });
     }

@@ -18,16 +18,19 @@ import { errorHandler } from './middleware/errorHandler';
 const app = express();
 
 const rawOrigin = process.env.CLIENT_URL || process.env.CORS_ORIGIN || 'http://localhost:5173';
-const corsOrigin =
-  rawOrigin === '*'
-    ? true
-    : rawOrigin.includes(',')
-      ? rawOrigin.split(',').map((s) => s.trim())
-      : rawOrigin;
+const allowedOrigins = rawOrigin
+  .split(',')
+  .map((s) => s.trim())
+  .filter((s) => s && s !== '*');
 
 app.use(
   cors({
-    origin: corsOrigin,
+    origin: (origin, cb) => {
+      // Allow same-origin / non-browser requests (no Origin header)
+      if (!origin) return cb(null, true);
+      if (allowedOrigins.includes(origin)) return cb(null, true);
+      return cb(new Error(`Origin ${origin} is not allowed by CORS`));
+    },
     credentials: true,
   })
 );

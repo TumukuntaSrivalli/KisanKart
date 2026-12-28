@@ -9,7 +9,13 @@ export interface JwtPayload {
   exp?: number;
 }
 
-const getSecret = () => process.env.JWT_SECRET || 'kisankart-dev-secret-key';
+const getSecret = (): string => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || secret.length < 16) {
+    throw new Error('JWT_SECRET environment variable must be set (at least 16 characters)');
+  }
+  return secret;
+};
 
 function base64url(input: Buffer | string): string {
   return Buffer.from(input)
