@@ -1,152 +1,84 @@
 # KisanKart (AgriConnect)
 
-> **Connecting farmers and business buyers through one marketplace**
+> **Connecting farmers and business buyers through one simple marketplace.**
 
-KisanKart (AgriConnect) is a full-stack, mobile-responsive **Farmer-to-Business (B2B) agricultural marketplace** designed to connect local farmers directly with business buyers such as supermarkets, retailers, restaurants, grocery stores, wholesalers, and distributors.
-
-By removing unnecessary intermediaries, KisanKart helps farmers earn fairer prices, gives businesses transparent bulk sourcing with fresh harvest details, and links every step from **listing → price negotiation → order → live delivery → receipt confirmation** with real-time notifications.
-
-**Geographical Focus:** Initially focused on **Hyderabad** and nearby districts in **Telangana** — including *Rangareddy, Medchal–Malkajgiri, Sangareddy, Vikarabad, Nalgonda,* and *Mahabubnagar* — and architected to scale nationwide across India.
+KisanKart is a mobile-friendly full-stack web application that helps farmers sell fresh crops directly to business buyers (supermarkets, restaurants, retailers, and wholesalers) with clear prices, direct offers, simple order tracking, and delivery updates.
 
 ---
 
-## Project Objectives
+## Features by Role
 
-- Connect farmers directly with verified business buyers without middlemen.
-- Improve price transparency with clear per-kg / per-tonne / per-quintal pricing and bulk comparisons.
-- Support direct **offers, counteroffers, and complete negotiation histories**.
-- Enable businesses to post **bulk purchase requirements** and receive quotes from multiple farmers.
-- Simplify **inventory, order management, delivery partner allocation, live location tracking, and receipt statements**.
-- Offer a clean, trustworthy, responsive interface usable on **mobile phones, tablets, and desktops**.
-- Provide full multilingual accessibility in **English**, **Telugu (`తెలుగు`)**, and **Hindi (`हिन्दी`)**.
-
----
-
-## Technology Stack
-
-KisanKart uses a clean, conventional full-stack web architecture (**no Docker, no AI/ML APIs, no external hardware required**).
-
-### Frontend
-- **React.js** + **TypeScript** (built with Vite)
-- **Tailwind CSS** (custom forest-green, harvest-gold, and warm off-white theme)
-- **Lucide React** (clean, consistent iconography)
-- **Recharts** (revenue, spending, and district trade charts)
-- **Framer Motion** & **GSAP (+ ScrollTrigger)** (smooth home-page animations)
-- **Socket.IO Client** (real-time notification bell updates)
-
-### Backend
-- **Node.js** + **Express.js** + **TypeScript**
-- **bcryptjs** (secure password hashing)
-- **Socket.IO** (real-time cross-role notifications)
-- **mysql2** (parameterized SQL queries & transactions)
-
-### Database
-- **MySQL 8.0** (relational schema in `backend/database/schema.sql`)
-- Automatic **in-memory demo store fallback** (`backend/src/data/demoStore.ts`) if local MySQL credentials are not yet configured — so the app still runs smoothly right out of the box.
+| Role | What They Can Do |
+|---|---|
+| **Farmer** | Simple 3-section dashboard (**My Crops**, **Orders**, **Offers**). Add crops using the live camera or gallery, edit/pause/delete listings, reply to offers, track delivery progress (`Ordered → Delivered`), and see buyer confirmation notes. |
+| **Buyer** | Simple main tabs (**Browse**, **Cart**, **My Orders**) with extra tools (**Offers**, **Requirements**, **Wishlist**, **Invoices**, **Complaints**, **Edit Profile**) neatly under **More**. Clearly labeled **Demo Payment**. |
+| **Delivery** | Clear 3-step delivery status (**Assigned → Picked up → Delivered**). Today's deliveries appear first with one main action button per card and live location/GPS updates. |
+| **Admin** | Shows **Pending Verifications** and **Complaints** first. Verify farmers, manage accounts, monitor orders & deliveries, and add or delete product categories. |
 
 ---
 
-## Database Design & Demo Mode
+## Site-Wide Highlights
 
-The relational MySQL 8.0 schema is located at [`backend/database/schema.sql`](backend/database/schema.sql) and includes tables for:
-
-- `Users`, `FarmerProfiles`, `BuyerProfiles`, `DeliveryProfiles`
-- `Categories`, `Products`, `ProductImages`, `ProductBatches`
-- `CartItems`, `WishlistItems`, `GroupBuys`
-- `BuyerRequirements`, `Offers`, `NegotiationHistory`
-- `Orders`, `OrderItems`, `Payments`, `Invoices`, `Deliveries`
-- `Reviews`, `Notifications`, `Complaints`
-
-**Automatic Demo Fallback:**
-On server startup, the backend tries to connect to MySQL and initialize the schema. If MySQL is not running or `DB_PASSWORD` in `backend/.env` doesn't match your local server yet, KisanKart automatically falls back to a rich, fully interactive **in-memory demo store** (`backend/src/data/demoStore.ts`) so every dashboard, order, delivery, and notification workflow works immediately for testing and demonstrations.
+- **Edit Profile page (`/profile`)** — Update name, phone number, and preferred language anytime.
+- **Mobile-first & simple** — Large buttons, plain words, and clear icons for easy use on small phones.
+- **Quick signup** — Registration asks only for essential details (name, phone, email, password, district).
+- **Clear feedback** — Loading, **Saved**, and **Failed** messages after actions, plus confirmation popups before deleting or cancelling.
+- **3 Languages** — Switch between **English**, **Telugu (`తెలుగు`)**, and **Hindi (`हिन्दी`)**.
 
 ---
 
-## Local Setup Guide
+## Tech Stack
 
-### Prerequisites
-- **Node.js** v18+ (recommended v20 LTS)
-- **npm** v9+
-- **MySQL 8.0** *(optional — app falls back cleanly to in-memory demo mode if MySQL isn't configured)*
+- **Frontend:** React, TypeScript, Tailwind CSS, Lucide Icons, Recharts, Socket.IO Client
+- **Backend:** Node.js, Express, TypeScript, bcryptjs, Socket.IO
+- **Database:** MySQL 8.0 (`mysql2`) — automatically falls back to an in-memory demo store when MySQL isn't configured
 
-### 1. Clone the Repository
-```bash
-git clone https://github.com/TumukuntaSrivalli/KisanKart.git
-cd KisanKart
-```
+---
 
-### 2. Setup & Start the Backend
+## Run Locally
+
+### 1. Backend
 ```bash
 cd backend
 cp .env.example .env
 npm install
 npm run dev
 ```
-The backend runs on **`http://localhost:5000`** (API base: `http://localhost:5000/api`).
+Runs at `http://localhost:5000` (health check: `/api/health`).
 
-For a production build:
-```bash
-npm run build
-npm start
-```
-
-### 3. Setup & Start the Frontend
-Open a second terminal:
+### 2. Frontend
 ```bash
 cd frontend
 cp .env.example .env
 npm install
 npm run dev -- --host
 ```
-For a production build:
-```bash
-npm run build
-```
+Runs at `http://localhost:5173`.
 
 ---
 
-## Environment Variables
+## Demo Accounts (Login Page)
 
-### Backend (`backend/.env`)
-```env
-PORT=5000
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=kisankart
-JWT_SECRET=change_this_to_a_secure_random_string
-CLIENT_URL=http://localhost:5173
-CORS_ORIGIN=http://localhost:5173
-```
+| Role | Email | Password |
+|---|---|---|
+| **Farmer** | `ramesh.farmer@kisankart.in` | `Password@123` |
+| **Buyer** | `buyer@freshmart.in` | `Password@123` |
+| **Delivery** | `delivery@kisankart.in` | `Password@123` |
 
-### Deployment (Render)
-This repo includes [`render.yaml`](render.yaml) to deploy both services on Render:
-- **Backend API:** `https://kisankart-backend-m69d.onrender.com` (health check: `/api/health`)
-- **Frontend Static Site:** set `VITE_API_URL=https://kisankart-backend-m69d.onrender.com/api` and `VITE_SOCKET_URL=https://kisankart-backend-m69d.onrender.com`
+*(Admin demo login is not exposed publicly; sign in via the normal email & password form.)*
 
 ---
 
-## Demo Accounts (1-Click Login)
+## Live Deployment (Render)
 
-On the **`/login`** page, simply click any of the four **Quick Demo** buttons to sign in immediately and jump straight to that dashboard — no typing required.
-
-| Role | Email | Password | Dashboard |
-|---|---|---|---|
-| **Farmer** | `ramesh.farmer@kisankart.in` | `Password@123` | `/farmer` |
-| **Farmer** | `lakshmi.farmer@kisankart.in` | `Password@123` | `/farmer` |
-| **Buyer** | `buyer@freshmart.in` | `Password@123` | `/buyer` |
-| **Delivery Manager** | `delivery@kisankart.in` | `Password@123` | `/delivery` |
-| **Admin** | `admin@kisankart.in` | `Password@123` | `/admin` |
+Configured with [`render.yaml`](render.yaml):
+- **Backend API:** `https://kisankart-backend-m69d.onrender.com` (`/api/health`)
+- **Frontend Env Vars:**
+  - `VITE_API_URL=https://kisankart-backend-m69d.onrender.com/api`
+  - `VITE_SOCKET_URL=https://kisankart-backend-m69d.onrender.com`
 
 ---
 
-## Future Roadmap
+## Note
 
-- Real payment gateway integration (Razorpay / UPI Autopay) replacing the mock checkout flow.
-- Cloud object storage (e.g., Cloudinary / S3) for persistent harvest photos and proof-of-delivery uploads.
-- SMS & WhatsApp order alerts for farmers in rural areas.
-- Expansion beyond Telangana to Andhra Pradesh, Karnataka, Maharashtra, and pan-India mandis.
-- Automated unit & integration test suite.
-
----
+Payments in this project are **demo payments only** — no real money is charged.

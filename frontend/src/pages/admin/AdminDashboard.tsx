@@ -9,6 +9,8 @@ import {
   Truck,
   Navigation,
   CheckCircle2,
+  Trash2,
+  User,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -27,14 +29,15 @@ export const AdminDashboard: React.FC = () => {
   const [complaints, setComplaints] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [catName, setCatName] = useState('');
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' | 'loading' } | null>(null);
 
   const sidebarItems: SidebarItem[] = [
-    { label: t('platformOverview'), to: '/admin', icon: LayoutDashboard },
-    { label: 'Orders & Deliveries', to: '/admin/orders', icon: Truck },
-    { label: t('usersVerification'), to: '/admin/users', icon: Users },
-    { label: t('categoriesTab'), to: '/admin/categories', icon: Tags },
-    { label: t('disputesComplaints'), to: '/admin/complaints', icon: AlertTriangle },
+    { label: 'Overview', to: '/admin', icon: LayoutDashboard },
+    { label: 'Complaints', to: '/admin/complaints', icon: AlertTriangle },
+    { label: 'Users & Verify', to: '/admin/users', icon: Users },
+    { label: 'Orders & Delivery', to: '/admin/orders', icon: Truck },
+    { label: 'Categories', to: '/admin/categories', icon: Tags },
+    { label: 'Edit Profile', to: '/profile', icon: User },
   ];
 
   const loadAll = async () => {
@@ -57,16 +60,27 @@ export const AdminDashboard: React.FC = () => {
     loadAll().catch(() => {});
   }, []);
 
-  const notifyToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 4000);
+  const notifyToast = (msg: string, type: 'ok' | 'err' | 'loading' = 'ok') => {
+    setToast({ msg, type });
+    if (type !== 'loading') setTimeout(() => setToast(null), 4000);
   };
+
+  const pendingFarmers = users.filter((u) => u.farmerProfile && u.farmerProfile.verificationStatus === 'PENDING');
+  const openComplaintsList = complaints.filter((c) => c.status !== 'RESOLVED');
 
   return (
     <DashboardLayout title={t('adminDashTitle')} subtitle={user?.fullName} items={sidebarItems} showBackButton={false}>
       {toast && (
-        <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
-          {toast}
+        <div
+          className={`mb-4 rounded-xl border px-4 py-3 text-sm font-semibold ${
+            toast.type === 'err'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : toast.type === 'loading'
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-forest-200 bg-forest-50 text-forest-800'
+          }`}
+        >
+          {toast.msg}
         </div>
       )}
 
@@ -77,16 +91,79 @@ export const AdminDashboard: React.FC = () => {
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  { label: t('totalGmv'), value: `₹${(stats.gmv || 0).toLocaleString('en-IN')}`, to: '/admin/orders' },
-                  { label: t('farmersBuyers'), value: `${stats.totalFarmers || 0} / ${stats.totalBuyers || 0}`, to: '/admin/users' },
                   { label: t('pendingVerifications'), value: stats.pendingVerifications || 0, to: '/admin/users' },
                   { label: t('openDisputes'), value: stats.openComplaints || 0, to: '/admin/complaints' },
+                  { label: t('totalGmv'), value: `₹${(stats.gmv || 0).toLocaleString('en-IN')}`, to: '/admin/orders' },
+                  { label: t('farmersBuyers'), value: `${stats.totalFarmers || 0} / ${stats.totalBuyers || 0}`, to: '/admin/users' },
                 ].map((k) => (
                   <Link key={k.label} to={k.to} className="card p-5 transition hover:border-forest-400 hover:shadow-sm">
                     <p className="text-xs font-medium text-slate-500">{k.label}</p>
                     <p className="mt-1 font-display text-2xl font-extrabold text-forest-700">{k.value}</p>
                   </Link>
                 ))}
+              </div>
+
+              {/* Action Needed First: Pending Verifications & Open Complaints */}
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="card p-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-base font-bold text-slate-900">Pending Farmer Verifications</h2>
+                    <Link to="/admin/users" className="text-xs font-semibold text-forest-700 hover:underline">View all</Link>
+                  </div>
+                  {pendingFarmers.length === 0 ? (
+                    <p className="mt-3 text-xs text-slate-500">All farmers are verified.</p>
+                  ) : (
+                    <div className="mt-3 space-y-2.5">
+                      {pendingFarmers.slice(0, 4).map((u) => (
+                        <div key={u.id} className="flex items-center justify-between gap-2 rounded-xl bg-amber-50/70 p-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-slate-900">{u.farmerProfile.farmName}</p>
+                            <p className="truncate text-xs text-slate-500">{u.fullName}</p>
+                          </div>
+                          <button
+                            onClick={async () => {
+                              notifyToast('Saving...', 'loading');
+                              try {
+                                await api.patch(`/admin/farmers/${u.farmerProfile.id}/verification`, { verificationStatus: 'VERIFIED' });
+                                notifyToast(`Saved! Verified ${u.farmerProfile.farmName}.`);
+                                loadAll();
+                              } catch (err: any) {
+                                notifyToast(err.response?.data?.error || 'Failed to verify farm.', 'err');
+                              }
+                            }}
+                            className="btn-primary min-h-[38px] shrink-0 px-3 py-1.5 text-xs"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" /> Verify
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="card p-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-base font-bold text-slate-900">Open Complaints</h2>
+                    <Link to="/admin/complaints" className="text-xs font-semibold text-forest-700 hover:underline">View all</Link>
+                  </div>
+                  {openComplaintsList.length === 0 ? (
+                    <p className="mt-3 text-xs text-slate-500">No open complaints right now.</p>
+                  ) : (
+                    <div className="mt-3 space-y-2.5">
+                      {openComplaintsList.slice(0, 4).map((c) => (
+                        <div key={c.id} className="flex items-center justify-between gap-2 rounded-xl bg-red-50/60 p-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-slate-900">{c.subject}</p>
+                            <p className="truncate text-xs text-slate-500">{c.filedBy?.fullName}</p>
+                          </div>
+                          <Link to="/admin/complaints" className="btn-secondary min-h-[36px] shrink-0 px-3 py-1 text-xs">
+                            Review
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="card p-6">
@@ -205,16 +282,18 @@ export const AdminDashboard: React.FC = () => {
                       {u.role !== 'ADMIN' && (
                         <button
                           onClick={async () => {
+                            const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+                            if (next === 'SUSPENDED' && !window.confirm(`Suspend account for ${u.fullName}?`)) return;
+                            notifyToast('Saving...', 'loading');
                             try {
-                              const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
                               await api.patch(`/admin/users/${u.id}/status`, { status: next });
-                              notifyToast(`User ${next.toLowerCase()}`);
+                              notifyToast(`Saved! User ${next.toLowerCase()}.`);
                               loadAll();
                             } catch (err: any) {
-                              notifyToast(err.response?.data?.error || 'Could not update user status.');
+                              notifyToast(err.response?.data?.error || 'Failed to update user status.', 'err');
                             }
                           }}
-                          className="btn-secondary py-1.5 px-3 text-xs"
+                          className="btn-secondary min-h-[38px] py-1.5 px-3 text-xs"
                         >
                           {u.status === 'ACTIVE' ? t('suspend') : t('activate')}
                         </button>
@@ -270,16 +349,18 @@ export const AdminDashboard: React.FC = () => {
                           {u.role !== 'ADMIN' && (
                             <button
                               onClick={async () => {
+                                const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+                                if (next === 'SUSPENDED' && !window.confirm(`Suspend account for ${u.fullName}?`)) return;
+                                notifyToast('Saving...', 'loading');
                                 try {
-                                  const next = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
                                   await api.patch(`/admin/users/${u.id}/status`, { status: next });
-                                  notifyToast(`User ${next.toLowerCase()}`);
+                                  notifyToast(`Saved! User ${next.toLowerCase()}.`);
                                   loadAll();
                                 } catch (err: any) {
-                                  notifyToast(err.response?.data?.error || 'Could not update user status.');
+                                  notifyToast(err.response?.data?.error || 'Failed to update user status.', 'err');
                                 }
                               }}
-                              className="btn-secondary py-1 px-2.5 text-xs"
+                              className="btn-secondary min-h-[36px] py-1 px-2.5 text-xs"
                             >
                               {u.status === 'ACTIVE' ? t('suspend') : t('activate')}
                             </button>
@@ -323,11 +404,29 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {categories.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between rounded-xl border border-slate-200 p-3.5">
-                    <div>
-                      <p className="font-display font-bold text-slate-900">{tCategory(c.name)}</p>
+                  <div key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3.5">
+                    <div className="min-w-0">
+                      <p className="truncate font-display font-bold text-slate-900">{tCategory(c.name)}</p>
                       <p className="text-xs text-slate-500">{c._count?.products || 0} {t('listingsCount')}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete category "${c.name}"? This cannot be undone.`)) return;
+                        notifyToast('Deleting...', 'loading');
+                        try {
+                          await api.delete(`/categories/${c.id}`);
+                          notifyToast(`Saved! Category "${c.name}" deleted.`);
+                          loadAll();
+                        } catch (err: any) {
+                          notifyToast(err.response?.data?.error || 'Failed to delete category.', 'err');
+                        }
+                      }}
+                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
+                      title="Delete category"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
                   </div>
                 ))}
               </div>

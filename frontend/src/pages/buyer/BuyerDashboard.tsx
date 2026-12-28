@@ -21,6 +21,8 @@ import {
   Truck,
   Minus,
   Plus,
+  Store,
+  User,
 } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -40,8 +42,9 @@ export const BuyerDashboard: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [requirements, setRequirements] = useState<BuyerRequirement[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [complaints, setComplaints] = useState<any[]>([]);
   const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' | 'loading' } | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{ orderId: string; productId: string; name: string } | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
@@ -55,13 +58,19 @@ export const BuyerDashboard: React.FC = () => {
   const [receiveNote, setReceiveNote] = useState('');
 
   const sidebarItems: SidebarItem[] = [
-    { label: t('overview'), to: '/buyer', icon: LayoutDashboard },
-    { label: t('shoppingCart'), to: '/buyer/cart', icon: ShoppingCart },
-    { label: t('wishlist'), to: '/buyer/wishlist', icon: Heart },
-    { label: t('purchaseRequirements'), to: '/buyer/requirements', icon: ClipboardList },
-    { label: t('myOffers'), to: '/buyer/offers', icon: Handshake },
-    { label: t('myOrdersTracking'), to: '/buyer/orders', icon: PackageCheck },
-    { label: t('paymentsInvoices'), to: '/buyer/invoices', icon: FileText },
+    { label: 'Browse', to: '/marketplace', icon: Store },
+    { label: 'Cart', to: '/buyer/cart', icon: ShoppingCart },
+    { label: 'My Orders', to: '/buyer/orders', icon: PackageCheck },
+  ];
+
+  const moreSidebarItems: SidebarItem[] = [
+    { label: 'Overview', to: '/buyer', icon: LayoutDashboard },
+    { label: 'Offers', to: '/buyer/offers', icon: Handshake },
+    { label: 'Requirements', to: '/buyer/requirements', icon: ClipboardList },
+    { label: 'Wishlist', to: '/buyer/wishlist', icon: Heart },
+    { label: 'Invoices', to: '/buyer/invoices', icon: FileText },
+    { label: 'Complaints', to: '/buyer/complaints', icon: AlertTriangle },
+    { label: 'Edit Profile', to: '/profile', icon: User },
   ];
 
   const [newReq, setNewReq] = useState({
@@ -77,7 +86,7 @@ export const BuyerDashboard: React.FC = () => {
   });
 
   const loadAll = async () => {
-    const [dash, cartRes, wishRes, offRes, ordRes, reqRes, invRes] = await Promise.all([
+    const [dash, cartRes, wishRes, offRes, ordRes, reqRes, invRes, compRes] = await Promise.all([
       api.get('/orders/buyer/stats'),
       api.get('/marketplace/cart'),
       api.get('/marketplace/wishlist'),
@@ -85,6 +94,7 @@ export const BuyerDashboard: React.FC = () => {
       api.get('/orders'),
       api.get('/requirements'),
       api.get('/payments/invoices'),
+      api.get('/engagement/complaints'),
     ]);
     setStats(dash.data.stats || {});
     setSpendingChart(dash.data.spendingChart || []);
@@ -94,6 +104,7 @@ export const BuyerDashboard: React.FC = () => {
     setOrders(ordRes.data.orders || []);
     setRequirements(reqRes.data.requirements || []);
     setInvoices(invRes.data.invoices || []);
+    setComplaints(compRes.data.complaints || []);
     await refreshCartCount('BUYER');
   };
 
@@ -101,19 +112,20 @@ export const BuyerDashboard: React.FC = () => {
     loadAll().catch(() => {});
   }, []);
 
-  const notifyToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 4000);
+  const notifyToast = (msg: string, type: 'ok' | 'err' | 'loading' = 'ok') => {
+    setToast({ msg, type });
+    if (type !== 'loading') setTimeout(() => setToast(null), 4000);
   };
 
   const handleCheckout = async () => {
+    notifyToast('Placing demo order...', 'loading');
     try {
       await api.post('/orders/checkout', { paymentMethod });
       await refreshCartCount('BUYER');
-      notifyToast('Multi-farmer order placed successfully!');
+      notifyToast('Saved! Demo order placed successfully.');
       loadAll();
     } catch (err: any) {
-      notifyToast(err.response?.data?.error || 'Checkout failed.');
+      notifyToast(err.response?.data?.error || 'Failed to place order.', 'err');
     }
   };
 
@@ -197,11 +209,20 @@ export const BuyerDashboard: React.FC = () => {
       title={t('buyerDashTitle')}
       subtitle={user?.buyerProfile?.businessName || user?.fullName}
       items={sidebarItems}
+      moreItems={moreSidebarItems}
       showBackButton={false}
     >
       {toast && (
-        <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
-          {toast}
+        <div
+          className={`mb-4 rounded-xl border px-4 py-3 text-sm font-semibold ${
+            toast.type === 'err'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : toast.type === 'loading'
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-forest-200 bg-forest-50 text-forest-800'
+          }`}
+        >
+          {toast.msg}
         </div>
       )}
 
@@ -323,11 +344,14 @@ export const BuyerDashboard: React.FC = () => {
                             </span>
                             <button
                               onClick={async () => {
+                                if (!window.confirm(`Remove "${item.product.name}" from your cart?`)) return;
+                                notifyToast('Removing...', 'loading');
                                 try {
                                   await api.delete(`/marketplace/cart/${item.productId}`);
+                                  notifyToast('Saved! Item removed from cart.');
                                   loadAll();
                                 } catch (err: any) {
-                                  notifyToast(err.response?.data?.error || 'Could not remove item.');
+                                  notifyToast(err.response?.data?.error || 'Failed to remove item.', 'err');
                                 }
                               }}
                               aria-label="Remove item"
@@ -340,19 +364,26 @@ export const BuyerDashboard: React.FC = () => {
                       );
                     })}
                   </div>
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
-                    <div>
-                      <p className="text-xs text-slate-500">{t('estimatedSubtotal')}</p>
-                      <p className="font-display text-2xl font-extrabold text-forest-700">₹{cartTotal.toLocaleString('en-IN')}</p>
+                  <div className="mt-6 space-y-3 border-t border-slate-200 pt-4">
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900">
+                      Demo Payment: No real money is charged. Orders here are for demonstration and testing.
                     </div>
-                    <div className="flex items-center gap-3">
-                      <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input w-44 py-2">
-                        <option value="UPI">UPI Instant</option>
-                        <option value="BANK_TRANSFER">NEFT / RTGS</option>
-                        <option value="CREDIT_CARD">Corporate Card</option>
-                        <option value="CASH_ON_DELIVERY">Pay on Delivery</option>
-                      </select>
-                      <button onClick={handleCheckout} className="btn-primary">{t('confirmBulkOrder')}</button>
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <p className="text-xs text-slate-500">{t('estimatedSubtotal')}</p>
+                        <p className="font-display text-2xl font-extrabold text-forest-700">₹{cartTotal.toLocaleString('en-IN')}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input min-h-[44px] w-48 py-2">
+                          <option value="UPI">UPI (Demo)</option>
+                          <option value="BANK_TRANSFER">NEFT / RTGS (Demo)</option>
+                          <option value="CREDIT_CARD">Corporate Card (Demo)</option>
+                          <option value="CASH_ON_DELIVERY">Pay on Delivery (Demo)</option>
+                        </select>
+                        <button onClick={handleCheckout} className="btn-primary min-h-[46px]">
+                          Place Order (Demo Pay)
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </>
@@ -508,10 +539,17 @@ export const BuyerDashboard: React.FC = () => {
                       </button>
                       <button
                         onClick={async () => {
-                          await api.post(`/offers/${offer.id}/respond`, { action: 'REJECT' });
-                          loadAll();
+                          if (!window.confirm('Reject this farmer counteroffer?')) return;
+                          notifyToast('Saving...', 'loading');
+                          try {
+                            await api.post(`/offers/${offer.id}/respond`, { action: 'REJECT' });
+                            notifyToast('Saved! Counteroffer rejected.');
+                            loadAll();
+                          } catch (err: any) {
+                            notifyToast(err.response?.data?.error || 'Failed to reject offer.', 'err');
+                          }
                         }}
-                        className="btn-secondary py-1.5 text-xs text-red-600"
+                        className="btn-secondary min-h-[40px] py-1.5 text-xs text-red-600"
                       >
                         {t('reject')}
                       </button>
@@ -632,17 +670,18 @@ export const BuyerDashboard: React.FC = () => {
                     {o.payment?.status === 'PENDING' && (
                       <button
                         onClick={async () => {
+                          notifyToast('Processing demo payment...', 'loading');
                           try {
                             await api.post(`/payments/${o.id}/pay`, { method: 'UPI' });
-                            notifyToast('Payment completed!');
+                            notifyToast('Saved! Demo payment completed.');
                             loadAll();
                           } catch (err: any) {
-                            notifyToast(err.response?.data?.error || 'Payment failed.');
+                            notifyToast(err.response?.data?.error || 'Failed to complete demo payment.', 'err');
                           }
                         }}
-                        className="btn-primary py-1.5 text-xs"
+                        className="btn-primary min-h-[40px] py-1.5 text-xs"
                       >
-                        <CreditCard className="h-3.5 w-3.5" /> {t('payNowUpi')}
+                        <CreditCard className="h-3.5 w-3.5" /> Pay Now (Demo)
                       </button>
                     )}
                     <button
@@ -893,6 +932,39 @@ export const BuyerDashboard: React.FC = () => {
                   </button>
                 </div>
               ))
+              )}
+            </div>
+          }
+        />
+        <Route
+          path="complaints"
+          element={
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-xl font-bold text-slate-900">My Complaints</h2>
+                <Link to="/buyer/orders" className="btn-secondary py-2 px-3 text-xs">
+                  Report issue from My Orders
+                </Link>
+              </div>
+              {complaints.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-slate-500">
+                  No complaints reported yet. If you face an issue with any order, open <strong>My Orders</strong> and tap <strong>Report Issue</strong>.
+                </div>
+              ) : (
+                complaints.map((c) => (
+                  <div key={c.id} className="card p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-display font-bold text-slate-900">{c.subject}</p>
+                        <p className="text-xs text-slate-500">{c.order?.orderNumber} • {c.type?.replace(/_/g, ' ')}</p>
+                        <p className="mt-2 text-sm text-slate-700">{c.description}</p>
+                      </div>
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${c.status === 'RESOLVED' ? 'bg-forest-100 text-forest-700' : 'bg-amber-100 text-amber-800'}`}>
+                        {tStatus(c.status)}
+                      </span>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           }

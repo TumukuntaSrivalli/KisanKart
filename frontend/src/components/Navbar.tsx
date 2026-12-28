@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from '../router/Router';
-import { Sprout, Bell, ShoppingCart, Menu, X, Globe, LogOut, LayoutDashboard } from 'lucide-react';
+import { Sprout, Bell, ShoppingCart, Menu, X, Globe, LogOut, LayoutDashboard, UserCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage, Language } from '../context/LanguageContext';
 
@@ -129,6 +129,13 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
 
+              <Link
+                to="/profile"
+                className="hidden h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-forest-50 hover:text-forest-700 sm:flex"
+                title="Edit Profile"
+              >
+                <UserCircle className="h-5 w-5" />
+              </Link>
               <Link to={dashboardPath} className="btn-primary hidden sm:inline-flex">
                 <LayoutDashboard className="h-4 w-4" />
                 {t('dashboard')}
@@ -174,9 +181,14 @@ export const Navbar: React.FC = () => {
             <Link to="/seasonal-calendar" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navCalendar')}</Link>
             <Link to="/contact" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">{t('navContact')}</Link>
             {user ? (
-              <Link to={dashboardPath} onClick={() => setMobileOpen(false)} className="btn-primary mt-2 min-h-[44px]">
-                {t('dashboard')}
-              </Link>
+              <>
+                <Link to="/profile" onClick={() => setMobileOpen(false)} className="rounded-lg px-2 py-2 hover:bg-forest-50">
+                  Edit Profile
+                </Link>
+                <Link to={dashboardPath} onClick={() => setMobileOpen(false)} className="btn-primary mt-2 min-h-[44px]">
+                  {t('dashboard')}
+                </Link>
+              </>
             ) : (
               <div className="flex gap-2 pt-2">
                 <Link to="/login" onClick={() => setMobileOpen(false)} className="btn-secondary min-h-[44px] flex-1">{t('login')}</Link>

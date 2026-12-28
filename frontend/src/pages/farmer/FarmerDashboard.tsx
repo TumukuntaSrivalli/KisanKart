@@ -17,6 +17,8 @@ import {
   Truck,
   Navigation,
   CheckCircle2,
+  Trash2,
+  User,
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { DashboardLayout, SidebarItem } from '../../components/DashboardLayout';
@@ -36,20 +38,24 @@ export const FarmerDashboard: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [requirements, setRequirements] = useState<BuyerRequirement[]>([]);
   const [counterInputs, setCounterInputs] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' | 'loading' } | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const sidebarItems: SidebarItem[] = [
-    { label: t('overview'), to: '/farmer', icon: LayoutDashboard },
-    { label: t('myProducts'), to: '/farmer/products', icon: Package },
-    { label: t('addProduct'), to: '/farmer/add-product', icon: PlusCircle },
-    { label: t('negotiations'), to: '/farmer/negotiations', icon: Handshake },
-    { label: t('buyerRequirements'), to: '/farmer/requirements', icon: ClipboardList },
-    { label: t('ordersSales'), to: '/farmer/orders', icon: ShoppingBag },
-    { label: t('profileVerification'), to: '/farmer/profile', icon: UserCheck },
+    { label: 'My Crops', to: '/farmer/products', icon: Package },
+    { label: 'Orders', to: '/farmer/orders', icon: ShoppingBag },
+    { label: 'Offers', to: '/farmer/negotiations', icon: Handshake },
+  ];
+
+  const moreSidebarItems: SidebarItem[] = [
+    { label: 'Summary', to: '/farmer', icon: LayoutDashboard },
+    { label: 'Add Crop', to: '/farmer/add-product', icon: PlusCircle },
+    { label: 'Buyer Requests', to: '/farmer/requirements', icon: ClipboardList },
+    { label: 'Verify Farm', to: '/farmer/profile', icon: UserCheck },
+    { label: 'Edit Profile', to: '/profile', icon: User },
   ];
 
   const [newProd, setNewProd] = useState({
@@ -93,9 +99,11 @@ export const FarmerDashboard: React.FC = () => {
     loadAll().catch(() => {});
   }, []);
 
-  const notifyToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 4000);
+  const notifyToast = (msg: string, type: 'ok' | 'err' | 'loading' = 'ok') => {
+    setToast({ msg, type });
+    if (type !== 'loading') {
+      setTimeout(() => setToast(null), 4000);
+    }
   };
 
   const closeLiveCamera = () => {
@@ -211,34 +219,50 @@ export const FarmerDashboard: React.FC = () => {
   };
 
   const toggleProductStatus = async (p: Product) => {
+    notifyToast('Saving...', 'loading');
     try {
       const next = p.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
       await api.patch(`/products/${p.id}`, { status: next });
-      notifyToast(`Product ${next.toLowerCase()}`);
+      notifyToast(`Saved! Crop ${next === 'ACTIVE' ? 'shown' : 'paused'}.`);
       loadAll();
     } catch (err: any) {
-      notifyToast(err.response?.data?.error || 'Could not update product status.');
+      notifyToast(err.response?.data?.error || 'Failed to update crop.', 'err');
+    }
+  };
+
+  const deleteProduct = async (p: Product) => {
+    if (!window.confirm(`Delete "${p.name}"? This cannot be undone.`)) return;
+    notifyToast('Deleting...', 'loading');
+    try {
+      await api.delete(`/products/${p.id}`);
+      notifyToast(`Saved! "${p.name}" deleted.`);
+      loadAll();
+    } catch (err: any) {
+      notifyToast(err.response?.data?.error || 'Failed to delete crop.', 'err');
     }
   };
 
   const respondOffer = async (offerId: string, action: 'ACCEPT' | 'REJECT' | 'COUNTER') => {
+    if (action === 'REJECT' && !window.confirm('Reject this buyer offer?')) return;
+    notifyToast('Saving...', 'loading');
     try {
       const price = counterInputs[offerId] ? Number(counterInputs[offerId]) : undefined;
       await api.post(`/offers/${offerId}/respond`, { action, price });
-      notifyToast(`Offer ${action.toLowerCase()}ed!`);
+      notifyToast(`Saved! Offer ${action.toLowerCase()}ed.`);
       loadAll();
     } catch (err: any) {
-      notifyToast(err.response?.data?.error || 'Could not respond to offer.');
+      notifyToast(err.response?.data?.error || 'Failed to respond to offer.', 'err');
     }
   };
 
   const updateOrderStatus = async (orderId: string, status: string) => {
+    notifyToast('Saving...', 'loading');
     try {
       await api.patch(`/orders/${orderId}/status`, { status });
-      notifyToast(`Order marked as ${status.replace(/_/g, ' ')}`);
+      notifyToast(`Saved! Order updated to ${status.replace(/_/g, ' ')}.`);
       loadAll();
     } catch (err: any) {
-      notifyToast(err.response?.data?.error || 'Could not update order status.');
+      notifyToast(err.response?.data?.error || 'Failed to update order status.', 'err');
     }
   };
 
@@ -261,11 +285,20 @@ export const FarmerDashboard: React.FC = () => {
       title={t('farmerDashTitle')}
       subtitle={user?.farmerProfile?.farmName || user?.fullName}
       items={sidebarItems}
+      moreItems={moreSidebarItems}
       showBackButton={false}
     >
       {toast && (
-        <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
-          {toast}
+        <div
+          className={`mb-4 rounded-xl border px-4 py-3 text-sm font-semibold ${
+            toast.type === 'err'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : toast.type === 'loading'
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-forest-200 bg-forest-50 text-forest-800'
+          }`}
+        >
+          {toast.msg}
         </div>
       )}
 
@@ -333,10 +366,15 @@ export const FarmerDashboard: React.FC = () => {
           path="products"
           element={
             <div className="card p-4 sm:p-6">
-              <h2 className="font-display text-xl font-bold text-slate-900">{t('myListingsTitle')}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-xl font-bold text-slate-900">My Crops</h2>
+                <Link to="/farmer/add-product" className="btn-primary min-h-[44px] px-4 py-2 text-sm">
+                  <PlusCircle className="h-4 w-4" /> + Add Crop
+                </Link>
+              </div>
               {products.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
-                  No products listed yet. Use <strong>Add Product</strong> in the sidebar to publish your first harvest.
+                  No crops listed yet. Tap <strong>+ Add Crop</strong> to add your first harvest.
                 </div>
               ) : (
               <>
@@ -352,9 +390,17 @@ export const FarmerDashboard: React.FC = () => {
                         {tStatus(p.status)}
                       </span>
                     </div>
-                    <button onClick={() => toggleProductStatus(p)} className="btn-secondary mt-3 w-full py-2 text-xs">
-                      {p.status === 'ACTIVE' ? t('pause') : t('activate')}
-                    </button>
+                    <div className="mt-3 flex gap-2">
+                      <button onClick={() => toggleProductStatus(p)} className="btn-secondary min-h-[44px] flex-1 py-2 text-xs">
+                        {p.status === 'ACTIVE' ? t('pause') : t('activate')}
+                      </button>
+                      <button
+                        onClick={() => deleteProduct(p)}
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 hover:bg-red-100"
+                      >
+                        <Trash2 className="h-4 w-4" /> Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -381,8 +427,14 @@ export const FarmerDashboard: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3 flex gap-2">
-                          <button onClick={() => toggleProductStatus(p)} className="btn-secondary py-1 px-3 text-xs">
+                          <button onClick={() => toggleProductStatus(p)} className="btn-secondary min-h-[38px] py-1 px-3 text-xs">
                             {p.status === 'ACTIVE' ? t('pause') : t('activate')}
+                          </button>
+                          <button
+                            onClick={() => deleteProduct(p)}
+                            className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
                           </button>
                         </td>
                       </tr>

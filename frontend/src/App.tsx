@@ -12,6 +12,7 @@ import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { EditProfilePage } from './pages/EditProfilePage';
 import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
 import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
 import { DeliveryDashboard } from './pages/delivery/DeliveryDashboard';
@@ -25,6 +26,15 @@ const ProtectedRoute: React.FC<{ role: UserRole; children: React.ReactNode }> = 
   }
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== role) return <Navigate to="/" replace />;
+  return <>{children}</>;
+};
+
+const AuthOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading...</div>;
+  }
+  if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 };
 
@@ -44,6 +54,14 @@ export const App: React.FC = () => {
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/profile"
+              element={
+                <AuthOnlyRoute>
+                  <EditProfilePage />
+                </AuthOnlyRoute>
+              }
+            />
 
             <Route
               path="/farmer/*"

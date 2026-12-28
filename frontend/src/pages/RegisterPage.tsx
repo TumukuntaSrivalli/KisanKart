@@ -20,11 +20,6 @@ export const RegisterPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [district, setDistrict] = useState('Rangareddy');
-  const [address, setAddress] = useState('');
-  const [farmName, setFarmName] = useState('');
-  const [businessName, setBusinessName] = useState('');
-  const [businessType, setBusinessType] = useState('Supermarket');
-  const [gstNumber, setGstNumber] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -35,16 +30,11 @@ export const RegisterPage: React.FC = () => {
     try {
       const user = await register({
         role,
-        fullName,
-        email,
-        phone,
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
         password,
         district,
-        address,
-        farmName,
-        businessName,
-        businessType,
-        gstNumber,
       });
       if (user.role === 'FARMER') navigate('/farmer');
       else if (user.role === 'BUYER') navigate('/buyer');
@@ -131,54 +121,21 @@ export const RegisterPage: React.FC = () => {
                 </div>
               </div>
 
-              {role === 'FARMER' && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">{t('farmName')}</label>
-                  <input required value={farmName} onChange={(e) => setFarmName(e.target.value)} className="input min-h-[44px]" />
-                </div>
-              )}
-
-              {role === 'BUYER' && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">{t('businessName')}</label>
-                    <input required value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="input min-h-[44px]" />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">{t('businessType')}</label>
-                    <select value={businessType} onChange={(e) => setBusinessType(e.target.value)} className="input min-h-[44px]">
-                      <option>Supermarket</option>
-                      <option>Restaurant</option>
-                      <option>Retailer</option>
-                      <option>Wholesaler</option>
-                      <option>Grocery Store</option>
-                      <option>Distributor</option>
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">{t('gstNumber')}</label>
-                    <input value={gstNumber} onChange={(e) => setGstNumber(e.target.value)} className="input min-h-[44px]" />
-                  </div>
-                </div>
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">{t('districtTelangana')}</label>
-                  <select value={district} onChange={(e) => setDistrict(e.target.value)} className="input min-h-[44px]">
-                    {TELANGANA_DISTRICTS.map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">{t('fullAddress')}</label>
-                  <input required value={address} onChange={(e) => setAddress(e.target.value)} className="input min-h-[44px]" />
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">{t('districtTelangana')}</label>
+                <select value={district} onChange={(e) => setDistrict(e.target.value)} className="input min-h-[48px]">
+                  {TELANGANA_DISTRICTS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
               </div>
 
-              <button type="submit" disabled={loading} className="btn-primary min-h-[44px] w-full">
-                {loading ? t('creatingAccount') : t('registerAccountBtn')}
+              <p className="text-xs text-slate-500">
+                Only essential details are needed now. You can update your profile anytime after signing in.
+              </p>
+
+              <button type="submit" disabled={loading} className="btn-primary min-h-[48px] w-full text-base">
+                {loading ? 'Creating account...' : t('registerAccountBtn')}
               </button>
             </form>
 

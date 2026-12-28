@@ -13,10 +13,10 @@ export const DeliveryDashboard: React.FC = () => {
   const [partners, setPartners] = useState<any[]>([]);
   const [selectedPartner, setSelectedPartner] = useState<Record<string, string>>({});
   const [locationInputs, setLocationInputs] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' | 'loading' } | null>(null);
 
   const sidebarItems: SidebarItem[] = [
-    { label: t('deliveryOps'), to: '/delivery', icon: Truck },
+    { label: 'Deliveries', to: '/delivery', icon: Truck },
   ];
 
   const loadData = async () => {
@@ -30,12 +30,13 @@ export const DeliveryDashboard: React.FC = () => {
     loadData().catch(() => {});
   }, []);
 
-  const notifyToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 4000);
+  const notifyToast = (msg: string, type: 'ok' | 'err' | 'loading' = 'ok') => {
+    setToast({ msg, type });
+    if (type !== 'loading') setTimeout(() => setToast(null), 4000);
   };
 
   const assignOrder = async (orderId: string) => {
+    notifyToast('Assigning driver...', 'loading');
     try {
       const chosenId = selectedPartner[orderId] || partners[0]?.id;
       const partner = partners.find((p) => p.id === chosenId);
@@ -45,24 +46,25 @@ export const DeliveryDashboard: React.FC = () => {
         partnerPhone: partner?.phone || user?.phone || '+91 98490 77889',
         vehicleNumber: partner?.vehicleNumber || 'TS 07 UB 4521',
       });
-      notifyToast(`Delivery allocated to ${partner?.fullName || 'Vikram Goud'}!`);
+      notifyToast(`Saved! Assigned to ${partner?.fullName || 'Vikram Goud'}.`);
       loadData();
     } catch (err: any) {
-      notifyToast(err.response?.data?.error || 'Could not assign delivery.');
+      notifyToast(err.response?.data?.error || 'Failed to assign delivery.', 'err');
     }
   };
 
   const updateDelivery = async (id: string, payload: Record<string, unknown>) => {
+    notifyToast('Saving...', 'loading');
     try {
       await api.patch(`/deliveries/${id}`, payload);
       notifyToast(
         payload.status === 'DELIVERED'
-          ? 'Marked Delivered! Order statement sent to Farmer & Buyer.'
-          : 'Delivery & live location updated!'
+          ? 'Saved! Marked Delivered. Farmer & Buyer notified.'
+          : 'Saved! Delivery updated.'
       );
       loadData();
     } catch (err: any) {
-      notifyToast(err.response?.data?.error || 'Could not update delivery status.');
+      notifyToast(err.response?.data?.error || 'Failed to update delivery.', 'err');
     }
   };
 
@@ -89,8 +91,16 @@ export const DeliveryDashboard: React.FC = () => {
       showBackButton={false}
     >
       {toast && (
-        <div className="mb-4 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
-          {toast}
+        <div
+          className={`mb-4 rounded-xl border px-4 py-3 text-sm font-semibold ${
+            toast.type === 'err'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : toast.type === 'loading'
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-forest-200 bg-forest-50 text-forest-800'
+          }`}
+        >
+          {toast.msg}
         </div>
       )}
 
@@ -153,14 +163,21 @@ export const DeliveryDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Assigned Deliveries with Live Partner Info & Location Tracking */}
+        {/* Assigned Deliveries — Today's / Active First with 3-step bar & 1 main button */}
         <div className="space-y-4">
-          <h2 className="font-display text-xl font-bold text-slate-900">{t('assignedDeliveries')}</h2>
+          <h2 className="font-display text-xl font-bold text-slate-900">Today&apos;s Deliveries</h2>
           {deliveries.length === 0 ? (
             <div className="card p-8 text-center text-sm text-slate-500">
-              No deliveries assigned yet. Orders marked Ready for Pickup will appear above for partner allocation.
+              No deliveries assigned yet. Orders marked Ready for Pickup will appear above.
             </div>
-          ) : deliveries.map((d) => (
+          ) : [...deliveries]
+            .sort((a, b) => {
+              const aDone = a.status === 'DELIVERED' ? 1 : 0;
+              const bDone = b.status === 'DELIVERED' ? 1 : 0;
+              if (aDone !== bDone) return aDone - bDone;
+              return new Date(b.estimatedDate || 0).getTime() - new Date(a.estimatedDate || 0).getTime();
+            })
+            .map((d) => (
             <div key={d.id} className="card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -255,18 +272,45 @@ export const DeliveryDashboard: React.FC = () => {
                 </div>
               )}
 
-              <div className="mt-4 flex flex-wrap gap-2">
+              {/* Clear 3-step status progress bar: Assigned -> Picked up -> Delivered */}
+              {(() => {
+                const steps = ['Assigned', 'Picked up', 'Delivered'];
+                const activeIdx =
+                  d.status === 'DELIVERED'
+                    ? 2
+                    : ['PICKED_UP', 'OUT_FOR_DELIVERY', 'IN_TRANSIT', 'DELAYED'].includes(d.status)
+                      ? 1
+                      : 0;
+                return (
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    {steps.map((label, idx) => (
+                      <div
+                        key={label}
+                        className={`rounded-xl py-2 text-center text-xs font-bold ${
+                          idx <= activeIdx
+                            ? 'bg-forest-600 text-white'
+                            : 'bg-slate-100 text-slate-400'
+                        }`}
+                      >
+                        {idx < activeIdx || d.status === 'DELIVERED' ? '✓ ' : ''}
+                        {label}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {/* One main action button per card */}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
                 {d.status === 'ASSIGNED' && (
-                  <button onClick={() => updateDelivery(d.id, { status: 'PICKED_UP' })} className="btn-primary py-1.5 text-xs">
-                    {t('markPickedUp')}
+                  <button
+                    onClick={() => updateDelivery(d.id, { status: 'PICKED_UP' })}
+                    className="btn-primary min-h-[48px] flex-1 text-sm sm:flex-none sm:px-8"
+                  >
+                    <Truck className="h-4 w-4" /> Mark Picked Up
                   </button>
                 )}
-                {d.status === 'PICKED_UP' && (
-                  <button onClick={() => updateDelivery(d.id, { status: 'OUT_FOR_DELIVERY' })} className="btn-harvest py-1.5 text-xs">
-                    {t('outForDelivery')}
-                  </button>
-                )}
-                {['OUT_FOR_DELIVERY', 'IN_TRANSIT', 'PICKED_UP'].includes(d.status) && (
+                {['OUT_FOR_DELIVERY', 'IN_TRANSIT', 'PICKED_UP', 'DELAYED'].includes(d.status) && (
                   <button
                     onClick={() =>
                       updateDelivery(d.id, {
@@ -275,23 +319,24 @@ export const DeliveryDashboard: React.FC = () => {
                         proofOfDeliveryUrl: 'https://kisankart.in/pod/signed-receipt.jpg',
                       })
                     }
-                    className="btn-primary py-1.5 text-xs"
+                    className="btn-primary min-h-[48px] flex-1 text-sm sm:flex-none sm:px-8"
                     title="Marks parcel delivered and notifies both Farmer and Buyer"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> {t('confirmDeliveredPod')}
+                    <CheckCircle2 className="h-4 w-4" /> Mark Delivered
                   </button>
                 )}
                 {d.status !== 'DELIVERED' && (
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      if (!window.confirm('Report a delay or issue for this delivery?')) return;
                       updateDelivery(d.id, {
                         status: 'DELAYED',
                         issueReport: 'Traffic / Weather delay reported by driver',
-                      })
-                    }
-                    className="btn-secondary py-1.5 text-xs text-amber-700"
+                      });
+                    }}
+                    className="text-xs font-semibold text-amber-700 hover:underline"
                   >
-                    <AlertTriangle className="h-3.5 w-3.5" /> {t('reportDelayDamage')}
+                    <AlertTriangle className="mr-1 inline h-3.5 w-3.5" /> Report delay
                   </button>
                 )}
               </div>

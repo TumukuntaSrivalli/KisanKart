@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from '../router/Router';
-import { Sprout, Building2, Truck, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { Sprout, Building2, Truck, CheckCircle2 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -107,12 +107,12 @@ export const LoginPage: React.FC = () => {
 
             <div className="mt-6 border-t border-slate-100 pt-5">
               <p className="mb-2.5 text-xs font-semibold text-slate-500">{t('quickDemo')}</p>
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-3">
                 <button
                   type="button"
                   disabled={Boolean(demoLoading) || loading}
                   onClick={() => quickDemoLogin('ramesh.farmer@kisankart.in')}
-                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
                 >
                   <Sprout className="h-4 w-4 text-forest-600" />
                   {demoLoading === 'ramesh.farmer@kisankart.in' ? t('signingIn') : t('farmerDemo')}
@@ -121,7 +121,7 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   disabled={Boolean(demoLoading) || loading}
                   onClick={() => quickDemoLogin('buyer@freshmart.in')}
-                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
                 >
                   <Building2 className="h-4 w-4 text-harvest-600" />
                   {demoLoading === 'buyer@freshmart.in' ? t('signingIn') : t('buyerDemo')}
@@ -130,19 +130,10 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   disabled={Boolean(demoLoading) || loading}
                   onClick={() => quickDemoLogin('delivery@kisankart.in')}
-                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
                 >
                   <Truck className="h-4 w-4 text-forest-600" />
                   {demoLoading === 'delivery@kisankart.in' ? t('signingIn') : t('deliveryDemo')}
-                </button>
-                <button
-                  type="button"
-                  disabled={Boolean(demoLoading) || loading}
-                  onClick={() => quickDemoLogin('admin@kisankart.in')}
-                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 font-semibold text-slate-700 transition hover:border-forest-500 hover:bg-forest-50 disabled:opacity-60"
-                >
-                  <ShieldCheck className="h-4 w-4 text-forest-700" />
-                  {demoLoading === 'admin@kisankart.in' ? t('signingIn') : t('adminDemo')}
                 </button>
               </div>
             </div>

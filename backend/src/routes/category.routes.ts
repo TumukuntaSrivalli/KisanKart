@@ -48,6 +48,12 @@ router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
 
 router.delete('/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
+    if (!isDbReady) {
+      const idx = demoCategories.findIndex((c) => c.id === req.params.id);
+      if (idx < 0) throw new AppError('Category not found', 404);
+      demoCategories.splice(idx, 1);
+      return res.json({ message: 'Category deleted' });
+    }
     await execute(`DELETE FROM Categories WHERE id = ?`, [req.params.id]);
     res.json({ message: 'Category deleted' });
   } catch (err) {
